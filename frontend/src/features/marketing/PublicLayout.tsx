@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Menu, X } from 'lucide-react';
+import { BrandWordmark } from '@/components/Brand';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { useSession } from '@/stores/session.store';
+import { useQueryClient } from '@tanstack/react-query';
+
+const NAV = [
+  { to: '/features', label: 'Features' },
+  { to: '/how-it-works', label: 'How it works' },
+  { to: '/events', label: 'Events' },
+  { to: '/organizations', label: 'Organizations' },
+  { to: '/about', label: 'About' },
+  { to: '/faq', label: 'FAQ' },
+];
+
+const FOOTER = [
+  { title: 'Product', links: [['Features', '/features'], ['How it works', '/how-it-works'], ['Browse events', '/events'], ['Browse organizations', '/organizations'], ['Verify a certificate', '/#verify']] },
+  { title: 'Company', links: [['About', '/about'], ['FAQ', '/faq']] },
+  { title: 'Legal', links: [['Privacy', '/privacy'], ['Terms', '/terms']] },
+  { title: 'Account', links: [['Sign in', '/login'], ['Create an account', '/register']] },
+];
+
+/** Header + footer shared by every marketing page. Event microsites (/e/:slug) deliberately don't use it: they carry the organizer's own theme. */
+export function PublicLayout() {
+  const authed = useSession((s) => s.status) === 'authed';
+  const { pathname, hash } = useLocation();
+  const [open, setOpen] = useState(false);
+  const logout = useSession((s) => s.logout);
+  const qc = useQueryClient();
+  const signOut = async () => { await logout(); qc.clear(); };
+
+  useEffect(() => {
+    setOpen(false);
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [pathname, hash]);
+
+  return (
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
+          <Link to="/" aria-label="Event Karwalo home"><BrandWordmark /></Link>
+          <nav className="hidden items-center gap-7 text-sm md:flex" aria-label="Main">
+            {NAV.map((n) => (
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => cn('text-muted-foreground hover:text-foreground', isActive && 'font-medium text-foreground')}>{n.label}</NavLink>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2">
+            {!authed && <Button size="sm" variant="ghost" className="hidden sm:inline-flex" render={<Link to="/login" />} nativeButton={false}>Sign in</Button>}
+            {authed && <Button size="sm" variant="ghost" className="hidden sm:inline-flex" onClick={() => void signOut()}>Sign out</Button>}
+            <Button size="sm" render={<Link to={authed ? '/select-org' : '/register'} />} nativeButton={false}>{authed ? 'Open workspace' : 'Get started'}</Button>
+            <button type="button" className="rounded-md p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+              {open ? <X className="size-5" /> : <Menu className="size-5" />}
+            </button>
+          </div>
+        </div>
+        {open && (
+          <nav className="border-t bg-background px-5 py-3 md:hidden" aria-label="Mobile">
+            {[...NAV, ...(authed ? [] : [{ to: '/login', label: 'Sign in' }])].map((n) => (
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => cn('block rounded-md px-2 py-2.5 text-sm text-muted-foreground', isActive && 'bg-muted font-medium text-foreground')}>{n.label}</NavLink>
+            ))}
+            {authed && <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-2 py-2.5 text-left text-sm text-destructive">Sign out</button>}
+          </nav>
+        )}
+      </header>
+
+      <main className="flex-1"><Outlet /></main>
+
+      <footer className="border-t bg-muted/40">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+          <div>
+            <BrandWordmark />
+            <p className="mt-3 max-w-xs text-sm text-muted-foreground">Plan. Organize. Manage. Done. The operating system for events.</p>
+          </div>
+          {FOOTER.map((col) => (
+            <div key={col.title}>
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{col.title}</p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {col.links.map(([l, to]) => <li key={to}><Link to={to} className="text-muted-foreground hover:text-foreground">{l}</Link></li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="border-t">
+          <p className="mx-auto max-w-6xl px-5 py-4 text-xs text-muted-foreground">© {new Date().getFullYear()} Event Karwalo</p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+/** Consistent page heading for the marketing pages. */
+export function PageHero({ eyebrow, title, children }: { eyebrow: string; title: string; children?: React.ReactNode }) {
+  return (
+    <section className="border-b bg-muted/40">
+      <div className="mx-auto max-w-6xl px-5 py-14 sm:py-20">
+        <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase">{eyebrow}</p>
+        <h1 className="mt-2 max-w-3xl font-heading text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">{title}</h1>
+        {children && <p className="mt-4 max-w-2xl text-lg text-muted-foreground">{children}</p>}
+      </div>
+    </section>
+  );
+}

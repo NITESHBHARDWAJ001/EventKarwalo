@@ -1,0 +1,590 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrgType {
+  COLLEGE
+  UNIVERSITY
+  COMPANY
+  EVENT_COMPANY
+  NGO
+  COMMUNITY
+  INDIVIDUAL
+}
+
+enum PermissionScope {
+  GLOBAL
+  ORGANIZATION
+  EVENT
+  SUB_EVENT
+  ASSIGNED_ONLY
+}
+
+/// Which level of the config hierarchy a row belongs to: Platform → Organization → Event → Sub-event.
+enum ConfigLevel {
+  PLATFORM
+  ORGANIZATION
+  EVENT
+  SUB_EVENT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  roleAssignments UserRoleAssignment[]
+  refreshTokens   RefreshToken[]
+  auditLogs       AuditLog[]
+  memberships     OrganizationMember[]
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  type      OrgType  @default(COLLEGE)
+  logoUrl   String?
+  /// Public profile, shown on the organization directory page.
+  description String?
+  website     String?
+  city        String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   OrganizationMember[]
+  events    Event[]
+  roles     Role[]
+  auditLogs AuditLog[]
+}
+
+/// A user belongs to an organization; what they can do comes from role assignments.
+model OrganizationMember {
+  id     String @id @default(cuid())
+  userId String
+  orgId  String
+  joinedAt DateTime @default(now())
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+}
+
+model Permission {
+  id          String  @id @default(cuid())
+  key         String  @unique // e.g. "event.view"
+  resource    String
+  action      String
+  description String?
+
+  rolePermissions RolePermission[]
+}
+
+model Role {
+  id          String  @id @default(cuid())
+  /// NULL for system roles.
+  orgId       String?
+  key         String? // stable key for system roles (e.g. "org_admin")
+  name        String
+  description String?
+  isSystem    Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org             Organization?        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  permissions     RolePermission[]
+  assignments     UserRoleAssignment[]
+
+  @@unique([orgId, name])
+  @@index([orgId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  scope        PermissionScope @default(ORGANIZATION)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+/// User ≠ Role: a user can hold different roles per organization / event / sub-event.
+model UserRoleAssignment {
+  id         String   @id @default(cuid())
+  userId     String
+  roleId     String
+  /// NULL only for platform-level (Super Admin) assignments.
+  orgId      String?
+  /// Optional narrowing. Event/sub-event ids are plain strings until those tables exist (Phase 3).
+  eventId    String?
+  subEventId String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, orgId, eventId, subEventId])
+  @@index([userId])
+  @@index([orgId])
+}
+
+/// Controlled design tokens only (see shared theme schema) — never raw CSS.
+model ThemeConfig {
+  id       String      @id @default(cuid())
+  level    ConfigLevel
+  /// Id of the org / event / sub-event; NULL for PLATFORM.
+  ownerId  String?
+  tokens   Json
+  updatedAt DateTime   @updatedAt
+
+  @@unique([level, ownerId])
+}
+
+model FeatureFlag {
+  id      String      @id @default(cuid())
+  key     String
+  level   ConfigLevel
+  ownerId String?
+  enabled Boolean
+
+  @@unique([key, level, ownerId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  userAgent String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  orgId      String?
+  eventId    String?
+  action     String
+  entity     String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  org   Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt])
+  @@index([eventId, createdAt])
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  LIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum SubEventKind {
+  SUB_EVENT
+  SESSION
+  ACTIVITY
+  ROUND
+}
+
+model Event {
+  id                   String      @id @default(cuid())
+  orgId                String
+  name                 String
+  /// Globally unique — powers the public URL /e/:slug
+  slug                 String      @unique
+  /// Free-form label chosen by the organizer (never drives behaviour; event types are not hardcoded).
+  category             String?
+  description          String?
+  startsAt             DateTime?
+  endsAt               DateTime?
+  location             String?
+  expectedParticipants Int?
+  status               EventStatus @default(DRAFT)
+  coverImageUrl        String?
+  /// Public microsite configuration (sections, hero text, contact, FAQs, sponsors, registration rules).
+  /// Validated by publicConfigSchema; kept as JSON because it is presentation config, not relational data.
+  publicConfig         Json        @default("{}")
+  createdById          String?
+  clonedFromId         String?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  subEvents   SubEvent[]
+  forms         Form[]
+  collections   Collection[]
+  tasks         Task[]
+  announcements Announcement[]
+  passes        QrPass[]
+  certificateTemplates CertificateTemplate[]
+  certificates         Certificate[]
+
+  @@index([orgId, status])
+}
+
+model SubEvent {
+  id          String       @id @default(cuid())
+  eventId     String
+  /// Sessions / rounds / activities can nest under a sub-event.
+  parentId    String?
+  kind        SubEventKind @default(SUB_EVENT)
+  name        String
+  description String?
+  startsAt    DateTime?
+  endsAt      DateTime?
+  location    String?
+  position    Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  event    Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  parent   SubEvent?  @relation("SubEventTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children SubEvent[] @relation("SubEventTree")
+  tasks    Task[]
+
+  @@index([eventId, parentId, position])
+}
+
+enum FormStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum FormPurpose {
+  GENERAL
+  REGISTRATION
+  FEEDBACK
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+/// The form definition (steps, fields, validation, conditional rules) is genuinely schemaless config,
+/// so it lives in JSONB. "definition" is the working draft; "publishedDefinition" is the frozen live copy.
+model Form {
+  id                  String      @id @default(cuid())
+  orgId               String
+  eventId             String
+  name                String
+  description         String?
+  purpose             FormPurpose @default(GENERAL)
+  status              FormStatus  @default(DRAFT)
+  definition          Json
+  publishedDefinition Json?
+  /// Incremented on every publish; submissions record the version they were made against.
+  version             Int         @default(0)
+  publishedAt         DateTime?
+  createdById         String?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  event       Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  submissions FormSubmission[]
+
+  @@index([eventId])
+}
+
+model FormSubmission {
+  id            String           @id @default(cuid())
+  formId        String
+  eventId       String
+  orgId         String
+  formVersion   Int
+  /// Random, unguessable code the registrant keeps to check their status (e.g. "K7QM-2XFD-9RTB").
+  publicRef     String?          @unique
+  submittedById String?
+  status        SubmissionStatus @default(SUBMITTED)
+  data          Json
+  metadata      Json?
+  submittedAt   DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId, status])
+  @@index([eventId])
+}
+
+/// Collection = configurable table (Participants, Volunteers, Sponsors, ...). Fields are JSON config; rows are DataRecord.
+model Collection {
+  id          String   @id @default(cuid())
+  orgId       String
+  eventId     String
+  name        String
+  /// URL-safe key, unique within the event.
+  key         String
+  description String?
+  fields      Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event   Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  records DataRecord[]
+
+  @@unique([eventId, key])
+}
+
+model DataRecord {
+  id           String   @id @default(cuid())
+  collectionId String
+  orgId        String
+  eventId      String
+  data         Json
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@index([collectionId, createdAt])
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  orgId       String
+  eventId     String
+  subEventId  String?
+  title       String
+  description String?
+  priority    TaskPriority @default(MEDIUM)
+  status      TaskStatus   @default(TODO)
+  dueAt       DateTime?
+  completedAt DateTime?
+  createdById String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  subEvent SubEvent? @relation(fields: [subEventId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, status])
+}
+
+enum AssigneeType {
+  USER
+  RECORD
+}
+
+enum AssignmentTarget {
+  TASK
+  SUB_EVENT
+  RECORD
+}
+
+/// One generic assignment table for every "X is assigned to Y" case:
+/// staff -> task, speaker/judge -> sub-event or session, participant record -> team record, volunteer -> shift ...
+model Assignment {
+  id           String           @id @default(cuid())
+  orgId        String
+  eventId      String
+  assigneeType AssigneeType
+  assigneeId   String
+  targetType   AssignmentTarget
+  targetId     String
+  /// What the assignee does there ("speaker", "judge", "owner", ...). Empty string when it doesn't matter.
+  role         String           @default("")
+  createdById  String?
+  createdAt    DateTime         @default(now())
+
+  @@unique([assigneeType, assigneeId, targetType, targetId, role])
+  @@index([eventId, targetType, targetId])
+  @@index([assigneeType, assigneeId])
+}
+
+enum AnnouncementPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+enum AnnouncementAudience {
+  EVERYONE
+  PARTICIPANTS
+  VOLUNTEERS
+  JUDGES
+  SPEAKERS
+  SUB_EVENT
+}
+
+model Announcement {
+  id          String               @id @default(cuid())
+  orgId       String
+  eventId     String
+  title       String
+  content     String
+  priority    AnnouncementPriority @default(NORMAL)
+  audience    AnnouncementAudience @default(EVERYONE)
+  /// Only for audience = SUB_EVENT.
+  subEventId  String?
+  /// Also shown on the public event page (Phase 6).
+  isPublic    Boolean              @default(false)
+  /// null = draft. A future value = scheduled.
+  publishedAt DateTime?
+  expiresAt   DateTime?
+  createdById String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, publishedAt])
+}
+
+enum PassSubject {
+  SUBMISSION
+  RECORD
+}
+
+enum PassStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum CheckInMethod {
+  QR
+  MANUAL
+}
+
+/// A QR pass. The token is an opaque random bearer credential: it identifies the pass and contains NO personal data.
+/// Scanners validate it against a roster of sha256(token) hashes, so raw tokens are never distributed.
+model QrPass {
+  id          String      @id @default(cuid())
+  orgId       String
+  eventId     String
+  subjectType PassSubject
+  subjectId   String
+  /// Display name shown to the scanning volunteer (a name only, nothing else).
+  label       String
+  token       String      @unique
+  status      PassStatus  @default(ACTIVE)
+  createdById String?
+  createdAt   DateTime    @default(now())
+  revokedAt   DateTime?
+  revokedById String?
+
+  event      Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  attendance Attendance[]
+
+  @@index([eventId, status])
+  @@index([subjectType, subjectId])
+}
+
+/// One row per (pass, scope): "EVENT" for the entrance, or a sub-event id for a session check-in.
+/// The unique constraint is what makes duplicate scans (including offline ones synced later) harmless.
+model Attendance {
+  id            String        @id @default(cuid())
+  orgId         String
+  eventId       String
+  passId        String
+  scope         String        @default("EVENT")
+  checkedInAt   DateTime
+  checkedInById String?
+  deviceId      String?
+  /// Client-generated id: replaying the same operation is always safe.
+  operationId   String        @unique
+  method        CheckInMethod @default(QR)
+  /// True when the scan was recorded offline and synced later.
+  syncedLate    Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+
+  pass QrPass @relation(fields: [passId], references: [id], onDelete: Cascade)
+
+  @@unique([passId, scope])
+  @@index([eventId, scope, checkedInAt])
+}
+
+/// A reusable certificate design for an event: a background image plus positioned text fields.
+/// The rendered PNG is composited client-side and uploaded to Cloudinary — no server-side rendering.
+model CertificateTemplate {
+  id              String   @id @default(cuid())
+  orgId           String
+  eventId         String
+  name            String
+  backgroundUrl   String
+  /// Array of { id, kind: 'placeholder'|'text', text?, placeholder?, x, y, fontSize, fontFamily, color, align, bold }.
+  /// x/y are percentages (0-100) of the background's width/height, so the design is resolution-independent.
+  fields          Json
+  orientation     String   @default("landscape")
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  event        Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  certificates Certificate[]
+
+  @@index([eventId])
+}
+
+/// One issued certificate for one person. `recipientName`/`eventName` are captured at issue time so the
+/// certificate's record of what it said never changes even if the subject or template is edited later.
+model Certificate {
+  id             String    @id @default(cuid())
+  orgId          String
+  eventId        String
+  templateId     String
+  subjectType    PassSubject
+  subjectId      String
+  recipientName  String
+  eventName      String
+  imageUrl       String?
+  /// Random, unguessable code for public verification (same shape as a registration reference).
+  verifyCode     String    @unique
+  issuedAt       DateTime?
+  issuedById     String?
+  revokedAt      DateTime?
+  revokedById    String?
+  createdAt      DateTime  @default(now())
+
+  template CertificateTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  event    Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, subjectType, subjectId])
+  @@index([eventId])
+}

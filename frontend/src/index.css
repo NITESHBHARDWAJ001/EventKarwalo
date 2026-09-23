@@ -1,0 +1,146 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Event Karwalo design tokens.
+ * Defaults below are the platform theme; the theme engine (src/theme) overwrites
+ * --ek-* at runtime from the backend-resolved config (platform → org → event).
+ * shadcn semantic variables are aliases of --ek-* so every component follows the theme.
+ */
+:root {
+  --ek-primary: #e4572e;
+  --ek-primary-fg: #ffffff;
+  --ek-secondary: #1f2a44;
+  --ek-secondary-fg: #ffffff;
+  --ek-accent: #f2b84b;
+  --ek-background: #faf8f5;
+  --ek-surface: #ffffff;
+  --ek-surface-muted: #f3efe9;
+  --ek-border: #e7e1d8;
+  --ek-text: #1c1a17;
+  --ek-text-muted: #6d675e;
+  --ek-success: #2f8f5b;
+  --ek-warning: #c98a12;
+  --ek-danger: #c8382e;
+  --ek-info: #2c6fbb;
+
+  --ek-radius-sm: 6px;
+  --ek-radius-md: 10px;
+  --ek-radius-lg: 16px;
+  --ek-shadow-sm: 0 1px 2px rgb(28 26 23 / 0.06);
+  --ek-shadow-md: 0 6px 20px -8px rgb(28 26 23 / 0.18);
+  --ek-density: 1;
+  --ek-font-heading: "Fraunces", Georgia, serif;
+  --ek-font-body: "Inter", system-ui, sans-serif;
+  --ek-motion-fast: 120ms;
+  --ek-motion-base: 220ms;
+
+  --background: var(--ek-background);
+  --foreground: var(--ek-text);
+  --card: var(--ek-surface);
+  --card-foreground: var(--ek-text);
+  --popover: var(--ek-surface);
+  --popover-foreground: var(--ek-text);
+  --primary: var(--ek-primary);
+  --primary-foreground: var(--ek-primary-fg);
+  --secondary: var(--ek-surface-muted);
+  --secondary-foreground: var(--ek-text);
+  --muted: var(--ek-surface-muted);
+  --muted-foreground: var(--ek-text-muted);
+  --accent: var(--ek-surface-muted);
+  --accent-foreground: var(--ek-text);
+  --destructive: var(--ek-danger);
+  --border: var(--ek-border);
+  --input: var(--ek-border);
+  --ring: var(--ek-primary);
+  --radius: var(--ek-radius-md);
+  --chart-1: var(--ek-primary);
+  --chart-2: var(--ek-secondary);
+  --chart-3: var(--ek-accent);
+  --chart-4: var(--ek-info);
+  --chart-5: var(--ek-success);
+  --sidebar: var(--ek-surface);
+  --sidebar-foreground: var(--ek-text);
+  --sidebar-primary: var(--ek-primary);
+  --sidebar-primary-foreground: var(--ek-primary-fg);
+  --sidebar-accent: var(--ek-surface-muted);
+  --sidebar-accent-foreground: var(--ek-text);
+  --sidebar-border: var(--ek-border);
+  --sidebar-ring: var(--ek-primary);
+}
+
+.dark {
+  --ek-background: #14130f;
+  --ek-surface: #1d1b17;
+  --ek-surface-muted: #27241f;
+  --ek-border: #38342d;
+  --ek-text: #f4f0e8;
+  --ek-text-muted: #a39c8f;
+  --ek-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --ek-shadow-md: 0 6px 20px -8px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --font-sans: var(--ek-font-body);
+  --font-heading: var(--ek-font-heading);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-ek-accent: var(--ek-accent);
+  --color-ek-secondary: var(--ek-secondary);
+  --color-success: var(--ek-success);
+  --color-warning: var(--ek-warning);
+  --color-info: var(--ek-info);
+  --color-surface: var(--ek-surface);
+  --color-surface-muted: var(--ek-surface-muted);
+  --radius-sm: var(--ek-radius-sm);
+  --radius-md: var(--ek-radius-md);
+  --radius-lg: var(--ek-radius-lg);
+  --radius-xl: calc(var(--ek-radius-lg) + 4px);
+  --shadow-sm: var(--ek-shadow-sm);
+  --shadow-md: var(--ek-shadow-md);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  h1, h2, h3 {
+    font-family: var(--ek-font-heading);
+    letter-spacing: -0.01em;
+  }
+}

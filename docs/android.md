@@ -27,11 +27,10 @@ cd frontend
 npm run build:android          # tsc + vite build --mode android + cap sync
 cd android
 export JAVA_HOME="E:\\Android\\jdk21" ANDROID_HOME="E:\\Android\\sdk" GRADLE_USER_HOME="E:\\Android\\gradle"
-./gradlew.bat assembleDebug    # → app/build/outputs/apk/debug/app-debug.apk
+./gradlew.bat assembleDebug    # (or gradle.bat, see below)  → app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`android/local.properties` (`sdk.dir=E:/Android/sdk`) and the wrapper's `distributionUrl` (a local Gradle zip, because
-the wrapper's 10 s download timeout was too short on a slow link) are machine-specific — change them on another PC.
+`android/local.properties` (`sdk.dir=E:/Android/sdk`, git-ignored) is machine-specific: create it on your own PC. If the Gradle wrapper's 10 s download times out on a slow link, download the Gradle zip yourself and run that Gradle directly (this machine: `E:/Android/gradle-8.14.3/bin/gradle.bat assembleDebug`).
 Install on a phone with `adb install -r app-debug.apk`, or copy the file over and open it.
 
 ## Before publishing to Play

@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { isLayoutType, OPTION_TYPES, type FormDefinition, type FormField } from '../engine/form-definition';
+import { FormulaError, parseFormula } from '../engine/formula';
 import { ConditionEditor } from './ConditionEditor';
 import { keyFromLabel, META_BY_TYPE, slugValue } from './field-meta';
 
@@ -38,6 +39,8 @@ function OptionsEditor({ field, onChange }: { field: FormField; onChange: (patch
               const clash = options.some((x, j) => j !== i && x.value === value);
               set(options.map((x, j) => (j === i ? { label, value: clash ? `${value}_${i + 1}` : value || `option_${i + 1}` } : x)));
             }} />
+          <Input className="h-8 w-20 shrink-0" type="number" inputMode="decimal" aria-label={`Amount for option ${i + 1}`} placeholder="Amount" title="Optional number used by calculations, e.g. a price"
+            value={o.amount ?? ''} onChange={(e) => set(options.map((x, j) => (j === i ? { ...x, amount: e.target.value === '' ? undefined : Number(e.target.value) } : x)))} />
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove option" disabled={options.length <= 1}
             onClick={() => set(options.filter((_, j) => j !== i))}><Trash2 /></Button>
         </div>
@@ -46,6 +49,45 @@ function OptionsEditor({ field, onChange }: { field: FormField; onChange: (patch
         const n = options.length + 1;
         set([...options, { label: `Option ${n}`, value: `option_${n}` }]);
       }}><Plus /> Add option</Button>
+    </div>
+  );
+}
+
+const NUMERIC_TYPES = ['number', 'rating', 'checkbox', 'dropdown', 'radio', 'multiselect', 'calculated'];
+
+/** Formula box with the questions it can use as one-click chips, and instant feedback on mistakes. */
+function CalculationEditor({ field, def, onChange }: { field: FormField; def: FormDefinition; onChange: (patch: Partial<FormField>) => void }) {
+  const usable = def.fields.filter((f) => f.id !== field.id && NUMERIC_TYPES.includes(f.type));
+  let problem: string | null = null;
+  try {
+    const { refs } = parseFormula(field.formula ?? '');
+    const known = new Set(def.fields.map((f) => f.key));
+    const unknown = refs.find((r) => !known.has(r) || r === field.key);
+    if (unknown) problem = unknown === field.key ? 'A calculation cannot use its own result' : `There is no question with the key "${unknown}"`;
+  } catch (e) {
+    problem = e instanceof FormulaError ? e.message : 'Check the formula';
+  }
+  return (
+    <div className="space-y-4">
+      <Row label="Formula" htmlFor="p-formula" hint="Numbers, + - * / ( ), and functions like round(), min(), max(), sum(), if(cond, a, b). Choices count as their Amount.">
+        <Textarea id="p-formula" rows={3} className="font-mono text-xs" value={field.formula ?? ''} aria-invalid={problem !== null} onChange={(e) => onChange({ formula: e.target.value })} />
+        {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
+      </Row>
+      {usable.length > 0 && (
+        <Row label="Insert a question">
+          <div className="flex flex-wrap gap-1">
+            {usable.map((f) => (
+              <button key={f.id} type="button" title={f.label} onClick={() => onChange({ formula: `${field.formula && field.formula !== '0' ? field.formula : ''}{${f.key}}` })}
+                className="rounded-md border bg-muted px-2 py-0.5 font-mono text-[11px] hover:bg-accent">{f.key}</button>
+            ))}
+          </div>
+        </Row>
+      )}
+      <div className="grid grid-cols-3 gap-2">
+        <Row label="Decimals"><Input type="number" min={0} max={6} value={field.decimals ?? 2} onChange={(e) => onChange({ decimals: Math.max(0, Math.min(6, Number(e.target.value) || 0)) })} /></Row>
+        <Row label="Before"><Input maxLength={6} placeholder="Rs " value={field.prefix ?? ''} onChange={(e) => onChange({ prefix: e.target.value || undefined })} /></Row>
+        <Row label="After"><Input maxLength={12} placeholder=" hrs" value={field.suffix ?? ''} onChange={(e) => onChange({ suffix: e.target.value || undefined })} /></Row>
+      </div>
     </div>
   );
 }
@@ -101,10 +143,12 @@ export function FieldProperties({ field, def, onChange }: Props) {
               <Input id="p-ph" value={field.placeholder ?? ''} onChange={(e) => onChange({ placeholder: e.target.value || undefined })} />
             </Row>
           )}
-          <div className="flex items-center justify-between">
-            <Label htmlFor="p-req" className="text-sm">Required</Label>
-            <Switch id="p-req" checked={field.required} onCheckedChange={(required) => onChange({ required })} />
-          </div>
+          {field.type === 'calculated' ? <CalculationEditor field={field} def={def} onChange={onChange} /> : (
+            <div className="flex items-center justify-between">
+              <Label htmlFor="p-req" className="text-sm">Required</Label>
+              <Switch id="p-req" checked={field.required} onCheckedChange={(required) => onChange({ required })} />
+            </div>
+          )}
 
           {OPTION_TYPES.includes(field.type) && (
             <Row label="Options"><OptionsEditor field={field} onChange={onChange} /></Row>

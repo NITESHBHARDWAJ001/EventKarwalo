@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { handler } from '../../common/utils/http-error';
 import { signUpload } from '../uploads/cloudinary-sign';
+import * as portal from '../portal/portal.service';
 import * as svc from './public-events.service';
+import * as pforms from './public-forms.service';
 
 /**
  * UNAUTHENTICATED. Mounted at /api/v1/public. Everything here is rate-limited and returns
@@ -51,6 +53,12 @@ publicRouter.post('/events/:slug/register', registerLimiter, handler(async (req,
   res.status(201).json({ reference: result.reference, status: result.status });
 }));
 
+// The guest portal: the same view a signed-in person gets, for ONE registration, read-only.
+publicRouter.get('/registrations/:ref/portal', lookupLimiter, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await portal.guestView(req.params.ref as string));
+}));
+
 publicRouter.get('/registrations/:ref', lookupLimiter, handler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(await svc.registrationStatus(req.params.ref as string));
@@ -68,4 +76,35 @@ publicRouter.post('/events/:slug/feedback', registerLimiter, handler(async (req,
 publicRouter.get('/certificates/:code', lookupLimiter, handler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(await svc.verifyPublicCertificate(req.params.code as string));
+}));
+
+// ---- shareable forms (/f/:code) ----
+const formBodySchema = z.object({
+  data: z.record(z.string(), z.unknown()),
+  resumeRef: z.string().max(20).optional(),
+  website: z.string().max(200).optional(),
+});
+
+publicRouter.get('/forms/:code', readLimiter, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await pforms.getPublicForm(req.params.code as string));
+}));
+
+publicRouter.post('/forms/:code/submit', registerLimiter, handler(async (req, res) => {
+  const b = formBodySchema.parse(req.body);
+  res.status(201).json(await pforms.submitPublicForm(req.params.code as string, b, { userAgent: req.get('user-agent') }));
+}));
+
+publicRouter.post('/forms/:code/drafts', registerLimiter, handler(async (req, res) => {
+  const b = formBodySchema.pick({ data: true, website: true }).extend({ ref: z.string().max(20).optional() }).parse(req.body);
+  res.status(201).json(await pforms.saveDraft(req.params.code as string, b));
+}));
+
+publicRouter.get('/forms/:code/drafts/:ref', lookupLimiter, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await pforms.loadDraftData(req.params.code as string, req.params.ref as string));
+}));
+
+publicRouter.post('/forms/:code/uploads/sign', uploadLimiter, handler(async (req, res) => {
+  res.json(signUpload(await pforms.sharedFormUploadFolder(req.params.code as string)));
 }));

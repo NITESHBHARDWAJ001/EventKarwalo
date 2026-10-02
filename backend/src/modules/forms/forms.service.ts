@@ -15,7 +15,8 @@ export const listForms = (eventId: string) =>
     where: { eventId },
     select: {
       id: true, name: true, description: true, purpose: true, status: true, version: true, publishedAt: true, updatedAt: true,
-      _count: { select: { submissions: true } },
+      publicCode: true, publicSettings: true,
+      _count: { select: { submissions: { where: { status: { not: 'DRAFT' } } } } },
     },
     orderBy: { createdAt: 'asc' },
   });

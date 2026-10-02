@@ -26,24 +26,27 @@ export interface Starter {
   hint: string;
   category: string | null;
   structure: { name: string; kind: SubEventKind }[];
+  /** Ready-made forms (ids from form-templates) offered pre-ticked, and the public page template to apply. */
+  forms?: string[];
+  page?: string;
 }
 
 export const STARTERS: Starter[] = [
-  { id: 'hackathon', label: 'Hackathon', hint: 'Teams build in a fixed window and get judged', category: 'Hackathon',
+  { id: 'hackathon', forms: ['hackathon', 'volunteer', 'judge', 'feedback-detailed'], page: 'hackathon', label: 'Hackathon', hint: 'Teams build in a fixed window and get judged', category: 'Hackathon',
     structure: [{ name: 'Registration', kind: 'ROUND' }, { name: 'Screening', kind: 'ROUND' }, { name: 'Final round', kind: 'ROUND' }, { name: 'Judging', kind: 'ROUND' }] },
-  { id: 'fest', label: 'College fest', hint: 'Many competitions and shows under one banner', category: 'Fest',
+  { id: 'fest', forms: ['registration', 'volunteer', 'performer', 'feedback'], page: 'fest', label: 'College fest', hint: 'Many competitions and shows under one banner', category: 'Fest',
     structure: [{ name: 'Coding contest', kind: 'SUB_EVENT' }, { name: 'Robotics', kind: 'SUB_EVENT' }, { name: 'Cultural night', kind: 'SUB_EVENT' }] },
-  { id: 'conference', label: 'Conference', hint: 'Talks, panels and networking', category: 'Conference',
+  { id: 'conference', forms: ['registration', 'speaker', 'volunteer', 'feedback-detailed'], page: 'conference', label: 'Conference', hint: 'Talks, panels and networking', category: 'Conference',
     structure: [{ name: 'Opening keynote', kind: 'SESSION' }, { name: 'Panel discussion', kind: 'SESSION' }, { name: 'Networking break', kind: 'ACTIVITY' }] },
-  { id: 'workshop', label: 'Workshop', hint: 'Hands-on learning with a small group', category: 'Workshop',
+  { id: 'workshop', forms: ['workshop', 'feedback'], page: 'workshop', label: 'Workshop', hint: 'Hands-on learning with a small group', category: 'Workshop',
     structure: [{ name: 'Introduction', kind: 'SESSION' }, { name: 'Hands-on lab', kind: 'SESSION' }, { name: 'Q&A', kind: 'SESSION' }] },
-  { id: 'competition', label: 'Competition', hint: 'Rounds that narrow to a winner', category: 'Competition',
+  { id: 'competition', forms: ['registration', 'judge', 'feedback'], page: 'fest', label: 'Competition', hint: 'Rounds that narrow to a winner', category: 'Competition',
     structure: [{ name: 'Preliminary round', kind: 'ROUND' }, { name: 'Final round', kind: 'ROUND' }] },
-  { id: 'cultural', label: 'Cultural event', hint: 'Performances and showcases', category: 'Cultural',
+  { id: 'cultural', forms: ['registration', 'performer', 'volunteer', 'feedback'], page: 'fest', label: 'Cultural event', hint: 'Performances and showcases', category: 'Cultural',
     structure: [{ name: 'Opening ceremony', kind: 'ACTIVITY' }, { name: 'Performances', kind: 'ACTIVITY' }] },
-  { id: 'corporate', label: 'Corporate event', hint: 'Offsites, launches and town halls', category: 'Corporate',
+  { id: 'corporate', forms: ['registration', 'feedback'], page: 'conference', label: 'Corporate event', hint: 'Offsites, launches and town halls', category: 'Corporate',
     structure: [{ name: 'Welcome & agenda', kind: 'SESSION' }] },
-  { id: 'community', label: 'Community event', hint: 'Meetups, drives and gatherings', category: 'Community', structure: [] },
+  { id: 'community', forms: ['registration', 'volunteer', 'feedback'], page: 'community', label: 'Community event', hint: 'Meetups, drives and gatherings', category: 'Community', structure: [] },
   { id: 'scratch', label: 'Start from scratch', hint: 'Something else — build it your way', category: null, structure: [] },
 ];
 

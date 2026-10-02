@@ -77,7 +77,7 @@ async function feedbackStats(eventId: string) {
     if (!def.success) continue;
     const ratingFields = def.data.fields.filter((f) => f.type === 'rating');
     if (ratingFields.length === 0) continue;
-    const submissions = await prisma.formSubmission.findMany({ where: { formId: form.id, status: { not: 'ARCHIVED' } }, select: { data: true } });
+    const submissions = await prisma.formSubmission.findMany({ where: { formId: form.id, status: { notIn: ['ARCHIVED', 'DRAFT'] } }, select: { data: true } });
     if (submissions.length === 0) { out.push({ formId: form.id, formName: form.name, responses: 0, questions: [] }); continue; }
 
     const questions = ratingFields.map((f) => {

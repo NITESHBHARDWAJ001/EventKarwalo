@@ -45,6 +45,22 @@ ids/emails, submissions, tasks, drafts, non-public announcements, or internal id
 | `PUT/DELETE …/public-page/theme` | staff: event branding override / reset |
 | `GET  …/public-page/preview` | staff: public payload for a draft |
 
+## Layout, section order, templates and themes
+
+The page is a stack of **sections** (blocks). Organizers control, from *Public page* in the event:
+
+- **Order**: `publicConfig.order` lists section keys; anything not listed follows in the default order, so a page saved before
+  this existed (no `order`) renders exactly as before. Each key may appear once (validated), and hidden or empty sections are
+  skipped whatever their position. `GET /public/events/:slug` returns the resolved full `order`.
+- **Layout**: `layout: 'top' | 'sidebar'`. `top` is the sticky header with section links. `sidebar` is a fixed left menu on
+  desktop (with a highlight that follows the reader) and a slide-down menu on phones. Default `top`.
+- **Headline style**: `hero.style: 'banner' | 'centered'`.
+- **Templates** (Conference, Hackathon, College fest, Workshop, Meetup) are a *one-click starting point* held in the browser
+  (`features/public-page/presets.ts`): they set layout, order, headline style, button text, which sections are on, and a
+  theme preset. They never overwrite FAQs, sponsors, contact or venue text, and nothing is saved until Save is pressed.
+- **Theme presets**: 16 looks (light and dark) that just fill the existing controlled theme tokens (colours, fonts, corners,
+  mode). No custom CSS or HTML is accepted anywhere, so a page can't be turned into something else.
+
 ## Theming
 
 Branding is stored as controlled design tokens (never CSS) in `ThemeConfig` at level `EVENT`, and the backend resolves

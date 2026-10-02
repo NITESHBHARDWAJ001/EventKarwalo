@@ -1,4 +1,4 @@
-import { Link, Navigate, createBrowserRouter, useLocation, Outlet } from 'react-router-dom';
+import { Link, Navigate, createBrowserRouter, useLocation, useRouteError, Outlet, type RouteObject } from 'react-router-dom';
 import { EmptyState, FullScreenLoader } from '@/components/states';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { OrgLayout } from '@/layouts/OrgLayout';
@@ -12,6 +12,25 @@ function RequireAuth() {
   if (status === 'loading') return <FullScreenLoader />;
   if (status === 'anon') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <Outlet />;
+}
+
+/** Shown instead of React Router's raw crash page if a screen throws. */
+function RouteError() {
+  const error = useRouteError();
+  if (import.meta.env.DEV) console.error(error);
+  return (
+    <div className="grid min-h-screen place-items-center px-5">
+      <EmptyState
+        title="Something went wrong on this page"
+        action={<div className="flex justify-center gap-4 text-sm font-medium">
+          <button type="button" onClick={() => window.location.reload()} className="text-primary underline-offset-4 hover:underline">Reload</button>
+          <Link to="/" className="text-primary underline-offset-4 hover:underline">Go home</Link>
+        </div>}
+      >
+        We hit an unexpected problem. Reloading usually fixes it.
+      </EmptyState>
+    </div>
+  );
 }
 
 function NotFound() {
@@ -29,7 +48,7 @@ const page = <T extends string>(loader: () => Promise<Record<T, React.ComponentT
   lazy: async () => ({ Component: (await loader())[name] }),
 });
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   // The app opens straight into the workspace (RequireAuth sends signed-out users to the login screen).
   ...(isNative ? [{ path: '/', element: <Navigate to="/select-org" replace /> }] : []),
   {
@@ -51,12 +70,23 @@ export const router = createBrowserRouter([
   { path: '/register', ...page(() => import('@/features/auth/RegisterPage'), 'RegisterPage') },
   // Public event microsite: no account, no dashboard shell.
   { path: '/e/:slug', ...page(() => import('@/features/public-event/PublicEventPage'), 'PublicEventPage') },
-  { path: '/e/:slug/registration/:ref', ...page(() => import('@/features/public-event/PublicEventPage'), 'RegistrationStatusPage') },
+  { path: '/e/:slug/registration/:ref', ...page(() => import('@/features/portal/PortalPages'), 'GuestPortalPage') },
+  { path: '/f/:code', ...page(() => import('@/features/public-form/PublicFormPage'), 'PublicFormPage') },
   { path: '/verify/:code', ...page(() => import('@/features/public-event/CertificateVerifyPage'), 'CertificateVerifyPage') },
   {
     element: <RequireAuth />,
     children: [
       { path: '/select-org', element: <SelectOrgPage /> },
+      // The signed-in person's own area: what they registered for, their tasks and passes. No organization needed.
+      {
+        lazy: async () => ({ Component: (await import('@/features/portal/PortalPages')).MeLayout }),
+        children: [
+          { path: '/me', ...page(() => import('@/features/portal/PortalPages'), 'MyEventsPage') },
+          { path: '/me/judging', ...page(() => import('@/features/judging/JudgePages'), 'JudgeHomePage') },
+          { path: '/me/judging/:roundId', ...page(() => import('@/features/judging/JudgePages'), 'JudgeRoundPage') },
+        ],
+      },
+      { path: '/me/events/:slug', ...page(() => import('@/features/portal/PortalPages'), 'MyEventPage') },
       { path: '/account', ...page(() => import('@/pages/AccountPage'), 'AccountPage') },
       // Full-width preview of the public page (outside the admin shell).
       { path: '/o/:orgSlug/events/:eventId/preview', ...page(() => import('@/features/public-page/PreviewPage'), 'PreviewPage') },
@@ -77,6 +107,10 @@ export const router = createBrowserRouter([
               { path: 'structure', ...page(() => import('@/features/events/EventStructurePage'), 'EventStructurePage') },
               { path: 'schedule', ...page(() => import('@/features/schedule/SchedulePage'), 'SchedulePage') },
               { path: 'tasks', ...page(() => import('@/features/tasks/TasksPage'), 'TasksPage') },
+              { path: 'teams', ...page(() => import('@/features/judging/TeamsPage'), 'TeamsPage') },
+              { path: 'judging', ...page(() => import('@/features/judging/JudgingPage'), 'JudgingPage') },
+              { path: 'portal', ...page(() => import('@/features/portal/PortalSettingsPage'), 'PortalSettingsPage') },
+              { path: 'shifts', ...page(() => import('@/features/shifts/ShiftsPage'), 'ShiftsPage') },
               { path: 'announcements', ...page(() => import('@/features/announcements/AnnouncementsPage'), 'AnnouncementsPage') },
               { path: 'forms', ...page(() => import('@/features/forms/FormsPage'), 'FormsPage') },
               { path: 'forms/:formId/builder', ...page(() => import('@/features/forms/builder/FormBuilderPage'), 'FormBuilderPage') },
@@ -103,4 +137,6 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <NotFound /> },
-]);
+];
+
+export const router = createBrowserRouter(routes.map((r) => ({ errorElement: <RouteError />, ...r })));

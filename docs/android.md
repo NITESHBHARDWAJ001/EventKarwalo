@@ -12,10 +12,8 @@ native-only code sits behind `isNative` (`frontend/src/native.ts`), so browsers 
 - **No service worker** in the app (assets are already bundled locally). Offline scanning still works: Dexie/IndexedDB
   run inside the WebView.
 - **Camera** — `CAMERA` permission is declared for the QR scanner.
-- **API address** — `frontend/.env.android` (`VITE_API_URL`). `10.0.2.2` is the Android emulator's alias for the
-  host PC; on a real phone use the PC's LAN IP (e.g. `http://192.168.1.20:4000/api/v1`) and rebuild.
-- **CORS** — the backend's `CORS_ORIGIN` must include the app's origin: `http://localhost` (dev config, see
-  `capacitor.config.ts`) or `https://localhost` / `capacitor://localhost`.
+- **API address** — `frontend/.env.android` (`VITE_API_URL`), currently the hosted backend `https://eventkarwalo.onrender.com/api/v1`. For local testing use your PC's LAN IP (`http://192.168.x.x:4000/api/v1`, or `10.0.2.2` on the emulator) and enable the commented `server: { androidScheme: 'http', cleartext: true }` block in `capacitor.config.ts`.
+- **CORS** — the backend's `CORS_ORIGIN` must include the app's origin: `https://localhost` (default config), or `http://localhost` when using the http dev block.
 
 ## Building without Android Studio
 
@@ -35,6 +33,5 @@ Install on a phone with `adb install -r app-debug.apk`, or copy the file over an
 
 ## Before publishing to Play
 
-- Host the API on **https**, then in `capacitor.config.ts` drop `cleartext` and `androidScheme: 'http'`.
 - Create a signing key and build `assembleRelease` / `bundleRelease`.
 - Replace the default launcher icon and splash (`@capacitor/assets` can generate them from one image).

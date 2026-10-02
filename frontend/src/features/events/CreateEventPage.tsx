@@ -14,7 +14,10 @@ import { useOrg } from '@/hooks/useOrg';
 import { PERMISSIONS } from '@/config/permissions';
 import { cn } from '@/lib/utils';
 import { fromLocalInput } from '@/utils/format';
+import { ALL_FORM_TEMPLATES, templateById } from '@/features/forms/builder/form-templates';
+import { PAGE_TEMPLATES } from '@/features/public-page/presets';
 import { useCreateEvent } from './events.api';
+import { runEventSetup } from './setup';
 import { KIND_LABEL, STARTERS, type Starter } from './events.constants';
 import { eventDetailsSchema, type EventDetailsParsed, type EventDetailsValues } from './events.schemas';
 
@@ -59,6 +62,8 @@ export function CreateEventPage() {
   const [items, setItems] = useState<DraftItem[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
   const [nextKey, setNextKey] = useState(1);
+  const [formIds, setFormIds] = useState<string[]>([]);
+  const [pageStyle, setPageStyle] = useState(true);
 
   const form = useForm<EventDetailsValues, unknown, EventDetailsParsed>({
     resolver: zodResolver(eventDetailsSchema),
@@ -72,6 +77,8 @@ export function CreateEventPage() {
     setStarter(s);
     setItems(s.structure.map((x, i) => ({ key: i, ...x })));
     setNextKey(s.structure.length + 1);
+    setFormIds(s.forms ?? []);
+    setPageStyle(Boolean(s.page));
     setStep(1);
   };
 
@@ -95,7 +102,10 @@ export function CreateEventPage() {
         subEvents,
       },
       {
-        onSuccess: (event) => navigate(`/o/${org.slug}/events/${event.id}`),
+        onSuccess: async (event) => {
+          const failed = await runEventSetup(org.id, event.id, { formIds, pageTemplate: pageStyle ? starter?.page ?? null : null });
+          navigate(`/o/${org.slug}/events/${event.id}/overview`, { state: failed.length ? { setupWarning: `Created, but these could not be set up automatically: ${failed.join(', ')}. You can add them yourself.` } : undefined });
+        },
         onError: (e) => setServerError(e instanceof ApiError ? e.message : 'Could not create the event. Please try again.'),
       },
     );
@@ -193,6 +203,34 @@ export function CreateEventPage() {
               <Button key={k} type="button" variant="outline" size="sm" onClick={() => addItem(k)}><Plus /> {KIND_LABEL[k]}</Button>
             ))}
           </div>
+
+          {(starter?.forms?.length || starter?.page) ? (
+            <div className="mt-8 rounded-xl border bg-card p-5 shadow-sm">
+              <h2 className="text-lg font-semibold">Set it up for me</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Ready-made forms and a page style for a {starter.label.toLowerCase()}. Everything stays editable, and you can untick anything.</p>
+              <ul className="mt-4 space-y-2">
+                {(starter.forms ?? []).map((id) => {
+                  const t = templateById(id) ?? ALL_FORM_TEMPLATES[0]!;
+                  return (
+                    <li key={id}>
+                      <label className="flex cursor-pointer items-start gap-3 text-sm">
+                        <input type="checkbox" className="mt-1 accent-[var(--ek-primary)]" checked={formIds.includes(id)} onChange={(e) => setFormIds((f) => (e.target.checked ? [...f, id] : f.filter((x) => x !== id)))} />
+                        <span><span className="font-medium">{t.name}</span><span className="block text-xs text-muted-foreground">{t.description}</span></span>
+                      </label>
+                    </li>
+                  );
+                })}
+                {starter.page && (
+                  <li>
+                    <label className="flex cursor-pointer items-start gap-3 text-sm">
+                      <input type="checkbox" className="mt-1 accent-[var(--ek-primary)]" checked={pageStyle} onChange={(e) => setPageStyle(e.target.checked)} />
+                      <span><span className="font-medium">Public page style: {PAGE_TEMPLATES.find((p) => p.key === starter.page)?.label}</span><span className="block text-xs text-muted-foreground">Layout, section order and a colour theme for your event page.</span></span>
+                    </label>
+                  </li>
+                )}
+              </ul>
+            </div>
+          ) : null}
 
           {serverError && <p role="alert" className="mt-6 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>}
 

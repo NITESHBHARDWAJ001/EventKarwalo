@@ -1,5 +1,6 @@
 import { formatDateTime } from '@/utils/format';
 import type { FormField } from './engine/form-definition';
+import { formatCalculated } from './engine/form-engine';
 import type { SubmissionStatus } from './forms.api';
 
 export const SUBMISSION_STATUS: Record<SubmissionStatus, { label: string; tone: string }> = {
@@ -23,6 +24,7 @@ export function answerText(f: FormField, v: unknown): string {
   if (f.type === 'file' || f.type === 'image') return 'Attachment';
   if (f.type === 'signature') return 'Signed';
   if (f.type === 'password') return '••••••';
+  if (f.type === 'calculated') return formatCalculated(f, v);
   if (f.options) return optionLabel(f, v);
   return String(v);
 }

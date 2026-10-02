@@ -74,6 +74,9 @@ export const PERMISSIONS = {
 
   ANALYTICS_VIEW: 'analytics.view',
 
+  /** Teams, judging rounds, criteria, judges, results. (Judges score through their own assignment, not this key.) */
+  JUDGING_MANAGE: 'judging.manage',
+
   ROLE_VIEW: 'role.view',
   ROLE_CREATE: 'role.create',
   ROLE_UPDATE: 'role.update',

@@ -50,7 +50,8 @@ export function RegistrationSection({ data, preview }: { data: PublicEvent; prev
             {copied ? <><Check /> Copied</> : <><Copy /> Copy</>}
           </Button>
         </div>
-        <Button className="mt-6" render={<Link to={`/e/${slug}/registration/${done.reference}`} />} nativeButton={false}>Check my status</Button>
+        <Button className="mt-6" render={<Link to={`/e/${slug}/registration/${done.reference}`} />} nativeButton={false}>Open my event page</Button>
+        <p className="mt-4 text-sm text-muted-foreground">Prefer not to keep a code? <Link to="/register" className="font-medium text-primary hover:underline">Create an account</Link> or <Link to="/login" className="font-medium text-primary hover:underline">sign in</Link> with the email you just used, and this registration appears under My events.</p>
       </div>
     );
   }

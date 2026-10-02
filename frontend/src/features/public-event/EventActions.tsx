@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarPlus, Check, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { publicUrl } from '@/utils/public-url';
 import { downloadIcs } from './ics';
 
 const ghost = 'h-12 border-white/40 bg-white/10 px-5 text-base text-white hover:bg-white/20 hover:text-white';
@@ -10,7 +11,7 @@ export function EventActions({ slug, name, startsAt, endsAt, location, descripti
   slug: string; name: string; startsAt: string | null; endsAt: string | null; location: string | null; description: string | null; preview?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
-  const url = `${window.location.origin}/e/${slug}`;
+  const url = publicUrl(`/e/${slug}`);
 
   const share = async () => {
     try {

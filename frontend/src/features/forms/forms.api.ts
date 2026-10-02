@@ -15,7 +15,21 @@ export interface FormSummary {
   version: number;
   publishedAt: string | null;
   updatedAt: string;
+  /** Shareable-link code (null until the link is first turned on) and its settings. */
+  publicCode: string | null;
+  publicSettings: Partial<FormSharing>;
   _count: { submissions: number };
+}
+
+export interface FormSharing {
+  enabled: boolean;
+  closesAt: string | null;
+  limit: number | null;
+  uniqueEmail: boolean;
+  allowDrafts: boolean;
+  note: string;
+  portalFor?: ('ATTENDEE' | 'VOLUNTEER' | 'PERFORMER' | 'SPEAKER' | 'JUDGE')[];
+  theme: Partial<Record<'primary' | 'secondary' | 'accent' | 'fontHeading' | 'fontBody' | 'radius' | 'mode', string>>;
 }
 
 export interface FormDetail extends Omit<FormSummary, '_count'> {
@@ -28,6 +42,7 @@ export interface Submission {
   formId: string;
   formVersion: number;
   status: SubmissionStatus;
+  participantType?: 'ATTENDEE' | 'VOLUNTEER' | 'PERFORMER' | 'SPEAKER' | 'JUDGE';
   data: Record<string, unknown>;
   metadata: { source?: string } | null;
   submittedAt: string;
@@ -95,7 +110,7 @@ export function useDeleteForm(o: string, e: string) {
   });
 }
 
-export interface SubmissionQuery { status?: SubmissionStatus; q?: string; page: number }
+export interface SubmissionQuery { status?: SubmissionStatus; participantType?: NonNullable<Submission['participantType']>; q?: string; page: number }
 
 export const useSubmissions = (o: string, e: string, f: string | undefined, query: SubmissionQuery) =>
   useQuery({
@@ -103,6 +118,7 @@ export const useSubmissions = (o: string, e: string, f: string | undefined, quer
     queryFn: () => {
       const p = new URLSearchParams({ page: String(query.page), pageSize: '20' });
       if (query.status) p.set('status', query.status);
+      if (query.participantType) p.set('participantType', query.participantType);
       if (query.q) p.set('q', query.q);
       return api<Paged<Submission>>(`${base(o, e)}/${f}/submissions?${p}`);
     },
@@ -115,6 +131,15 @@ export function useSetSubmissionStatus(o: string, e: string, f: string) {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: SubmissionStatus }) =>
       api<{ submission: Submission }>(`${base(o, e)}/${f}/submissions/${id}/status`, { method: 'PATCH', body: { status } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: formKeys.submissions(o, e, f) }),
+  });
+}
+
+export function useSetParticipantType(o: string, e: string, f: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, participantType }: { id: string; participantType: NonNullable<Submission['participantType']> }) =>
+      api<{ participantType: string }>(`${base(o, e)}/${f}/submissions/${id}/participant-type`, { method: 'PATCH', body: { participantType } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: formKeys.submissions(o, e, f) }),
   });
 }
@@ -144,3 +169,15 @@ export async function downloadCsv(path: string, filename: string): Promise<void>
 }
 
 export const exportUrl = (o: string, e: string, f: string) => `${base(o, e)}/${f}/submissions/export`;
+
+export function useSaveSharing(o: string, e: string, f: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: FormSharing) =>
+      api<{ form: { id: string; publicCode: string | null; publicSettings: Partial<FormSharing> } }>(`${base(o, e)}/${f}/sharing`, { method: 'PUT', body: input }).then((r) => r.form),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: formKeys.detail(o, e, f) });
+      void qc.invalidateQueries({ queryKey: formKeys.list(o, e) });
+    },
+  });
+}

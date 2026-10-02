@@ -13,7 +13,7 @@ See [docs/setup.md](docs/setup.md) to run it locally, [docs/rbac.md](docs/rbac.m
 [docs/form-engine.md](docs/form-engine.md) for the form/data engine, [docs/public-page.md](docs/public-page.md)
 for the public microsite and registration, [docs/qr-attendance.md](docs/qr-attendance.md) for QR passes,
 check-in and offline sync, and [docs/certificates.md](docs/certificates.md) for certificates, feedback, analytics
-event cloning, and [docs/android.md](docs/android.md) for the Capacitor Android app.
+and event cloning, [docs/android.md](docs/android.md) for the Capacitor Android app, and [docs/forms-sharing.md](docs/forms-sharing.md) for shareable forms, calculated fields and save-and-resume.
 
 ## Status
 
@@ -30,6 +30,11 @@ Public marketing site (no account needed), all under one layout in `frontend/src
 `/features`, `/how-it-works`, `/events` (a searchable directory backed by `GET /public/events`, whitelisted fields only),
 `/about`, `/faq`, `/privacy`, `/terms`, plus `/verify/:code`. The privacy and terms text is a sensible first draft: have it
 reviewed before launch. On phones and in the Android app the workspace uses a bottom tab bar (4 tabs + a More sheet).
+
+Event pages have a section-based builder: reorder sections, pick a template, one of 16 themes, and a top-bar or side-menu layout (see [docs/public-page.md](docs/public-page.md)).
+Participants have a portal (`/me`, or the reference code as a guest) showing their pass, schedule, updates, certificate and, for volunteers, tasks; accounts are matched to registrations by email (see [docs/participant-portal.md](docs/participant-portal.md)).
+Hackathons and competitions get **teams** (participants form them with a join code, or organizers do) and **judging** (rounds, weighted criteria, judges score from their own page, live leaderboard, results published to teams): see [docs/teams-judging.md](docs/teams-judging.md).
+Forms can be shared with a link (`/f/:code`), have their own colours, calculated fields (live totals, recomputed by the server) and save-and-resume codes.
 
 Accounts and organizations are self-serve: `/register` → create an organization (you become its admin) → Settings
 (name, type, logo), People/Roles, and an Activity page that reads the audit log (`GET /organizations/:orgId/audit`,

@@ -1,4 +1,5 @@
 import { isLayoutType, type Condition, type FormDefinition, type FormField, type Rule } from './form-definition';
+import { evaluate, parseFormula } from './formula';
 
 export type AnswerMap = Record<string, unknown>;
 
@@ -155,6 +156,45 @@ export function validateValue(field: FormField, raw: unknown): ValueResult {
   }
 }
 
+/** How much one answer is worth inside a formula. Missing or non-numeric answers count as 0. */
+function numericValue(field: FormField | undefined, raw: unknown): number {
+  if (!field || raw === undefined || raw === null || raw === '') return 0;
+  if (field.type === 'checkbox') return raw === true ? 1 : 0;
+  if (field.type === 'dropdown' || field.type === 'radio') {
+    const opt = field.options?.find((o) => o.value === raw);
+    return opt?.amount ?? (Number.isFinite(Number(raw)) ? Number(raw) : 0);
+  }
+  if (field.type === 'multiselect') {
+    return Array.isArray(raw) ? raw.reduce<number>((sum, v) => sum + (field.options?.find((o) => o.value === v)?.amount ?? 0), 0) : 0;
+  }
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Computes every visible calculated field from the (already validated) answers. Order follows the dependencies,
+ * so a calculation may use another calculation. Result is rounded to `decimals` (default 2); null when undefined.
+ */
+export function computeCalculated(def: FormDefinition, answers: AnswerMap, visible: Set<string>): Record<string, number | null> {
+  const byKey = new Map(def.fields.map((f) => [f.key, f]));
+  const out: Record<string, number | null> = {};
+  const compute = (f: FormField, stack: string[] = []): number | null => {
+    if (f.key in out) return out[f.key]!;
+    if (stack.includes(f.key) || !f.formula) return (out[f.key] = null);
+    const { ast } = parseFormula(f.formula);
+    const r = evaluate(ast, (key) => {
+      const target = byKey.get(key);
+      if (!target || !visible.has(target.id)) return 0;
+      if (target.type === 'calculated') return compute(target, [...stack, f.key]) ?? 0;
+      return numericValue(target, answers[key]);
+    });
+    const d = f.decimals ?? 2;
+    return (out[f.key] = r === null ? null : Math.round(r * 10 ** d) / 10 ** d);
+  };
+  for (const f of def.fields) if (f.type === 'calculated' && visible.has(f.id)) compute(f);
+  return out;
+}
+
 export interface ValidationOutcome {
   data: AnswerMap;
   errors: Record<string, string>;
@@ -170,7 +210,7 @@ export function validateSubmission(def: FormDefinition, raw: AnswerMap): Validat
   const errors: Record<string, string> = {};
 
   for (const field of def.fields) {
-    if (isLayoutType(field.type) || !visible.has(field.id)) continue;
+    if (isLayoutType(field.type) || field.type === 'calculated' || !visible.has(field.id)) continue;
     const result = validateValue(field, raw[field.key]);
     if (result.ok === 'empty') {
       if (field.required) errors[field.key] = 'This field is required';
@@ -179,6 +219,10 @@ export function validateSubmission(def: FormDefinition, raw: AnswerMap): Validat
     } else {
       errors[field.key] = result.error;
     }
+  }
+  // Calculated values are never taken from the client: recompute from the validated answers.
+  if (Object.keys(errors).length === 0) {
+    for (const [key, value] of Object.entries(computeCalculated(def, data, visible))) if (value !== null) data[key] = value;
   }
   return { data, errors };
 }

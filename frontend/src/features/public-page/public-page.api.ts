@@ -5,7 +5,9 @@ import type { PublicEvent, SectionKey } from '@/features/public-event/public.api
 
 export interface PublicConfig {
   sections?: Partial<Record<SectionKey, boolean>>;
-  hero?: { headline?: string; subheadline?: string; ctaLabel?: string };
+  layout?: 'top' | 'sidebar';
+  order?: SectionKey[];
+  hero?: { headline?: string; subheadline?: string; ctaLabel?: string; style?: 'banner' | 'centered' };
   venue?: { mapUrl?: string; directions?: string };
   contact?: { email?: string; phone?: string; website?: string; social?: Partial<Record<'instagram' | 'x' | 'linkedin' | 'youtube' | 'facebook', string>> };
   faqs?: { question: string; answer: string }[];

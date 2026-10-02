@@ -19,3 +19,26 @@ export async function resolveTheme(scope: { orgId?: string; eventId?: string }):
     return { ...acc, ...defined };
   }, { ...DEFAULT_THEME });
 }
+
+type Owner = { level: 'PLATFORM'; ownerId: null } | { level: 'ORGANIZATION'; ownerId: string };
+
+/** Only real, validated tokens are ever stored; an empty object means "inherit everything". */
+export async function readThemeOverride(owner: Owner) {
+  const row = await prisma.themeConfig.findFirst({ where: owner });
+  const parsed = themeOverrideSchema.safeParse(row?.tokens ?? {});
+  return parsed.success ? parsed.data : {};
+}
+
+export async function saveThemeOverride(owner: Owner, input: unknown) {
+  const tokens = themeOverrideSchema.parse(input);
+  const clean = Object.fromEntries(Object.entries(tokens).filter(([, v]) => v !== undefined));
+  // A NULL ownerId (platform) can't be used in a compound-unique lookup, so find the row first.
+  const existing = await prisma.themeConfig.findFirst({ where: owner });
+  if (existing) await prisma.themeConfig.update({ where: { id: existing.id }, data: { tokens: clean } });
+  else await prisma.themeConfig.create({ data: { ...owner, tokens: clean } });
+  return clean;
+}
+
+export async function resetThemeOverride(owner: Owner) {
+  await prisma.themeConfig.deleteMany({ where: owner });
+}

@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useOrg } from '@/hooks/useOrg';
 import { PERMISSIONS } from '@/config/permissions';
 import { cn } from '@/lib/utils';
-import { FORM_TEMPLATES } from './builder/field-meta';
+import { ALL_FORM_TEMPLATES, type FormTemplateEntry } from './builder/form-templates';
 import { useCreateForm, useDeleteForm, useForms, type FormSummary } from './forms.api';
 import { api } from '@/api/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,12 +25,12 @@ function NewFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
   const navigate = useNavigate();
   const create = useCreateForm(org.id, eventId);
   const [name, setName] = useState('');
-  const [template, setTemplate] = useState(FORM_TEMPLATES[0]!.id);
+  const [template, setTemplate] = useState(ALL_FORM_TEMPLATES[0]!.id);
   const [error, setError] = useState<string | null>(null);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const t = FORM_TEMPLATES.find((x) => x.id === template)!;
+    const t = ALL_FORM_TEMPLATES.find((x) => x.id === template)!;
     if (name.trim().length < 2) return setError('Give the form a name.');
     create.mutate(
       { name: name.trim(), purpose: t.purpose, definition: t.build() },
@@ -53,12 +53,17 @@ function NewFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
             <Label htmlFor="nf-name">Form name</Label>
             <Input id="nf-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Participant registration" />
           </div>
-          <div className="space-y-2" role="radiogroup" aria-label="Template">
-            {FORM_TEMPLATES.map((t) => (
-              <label key={t.id} className={cn('flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors', template === t.id ? 'border-primary bg-primary/5' : 'hover:bg-muted')}>
-                <input type="radio" name="tpl" className="mt-1 accent-[var(--ek-primary)]" checked={template === t.id} onChange={() => setTemplate(t.id)} />
-                <span><span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-muted-foreground">{t.description}</span></span>
-              </label>
+          <div className="max-h-[45vh] space-y-4 overflow-y-auto pr-1" role="radiogroup" aria-label="Template">
+            {([...new Set(ALL_FORM_TEMPLATES.map((t) => t.group))] as FormTemplateEntry['group'][]).map((g) => (
+              <div key={g} className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g}</p>
+                {ALL_FORM_TEMPLATES.filter((t) => t.group === g).map((t) => (
+                  <label key={t.id} className={cn('flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors', template === t.id ? 'border-primary bg-primary/5' : 'hover:bg-muted')}>
+                    <input type="radio" name="tpl" className="mt-1 accent-[var(--ek-primary)]" checked={template === t.id} onChange={() => setTemplate(t.id)} />
+                    <span><span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-muted-foreground">{t.description}</span></span>
+                  </label>
+                ))}
+              </div>
             ))}
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -121,6 +126,7 @@ export function FormsPage() {
                     {PURPOSE_LABEL[f.purpose]} · {f._count.submissions} {f._count.submissions === 1 ? 'response' : 'responses'}
                   </p>
                 </div>
+                {f.publicSettings?.enabled && <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary" title="Anyone with the link can respond">Shared</span>}
                 <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', f.status === 'PUBLISHED' ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground')}>
                   {f.status === 'PUBLISHED' ? `Live · v${f.version}` : 'Draft'}
                 </span>

@@ -6,7 +6,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, ArrowLeft, Copy, Eye, GripVertical, Pencil, Plus, Rocket, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Copy, Eye, GripVertical, Pencil, Plus, Rocket, Share2, Trash2 } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { ErrorState, ListSkeleton, PermissionDenied } from '@/components/states';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -21,6 +21,7 @@ import { FieldInput } from '../fields/FieldInput';
 import { FormRenderer } from '../FormRenderer';
 import { formDefinitionSchema, isLayoutType, type FormDefinition, type FormField } from '../engine/form-definition';
 import { useForm, useFormAction, useSaveForm } from '../forms.api';
+import { ShareFormDialog } from '../ShareFormDialog';
 import { staffUploader } from '../upload';
 import { FIELD_META, META_BY_TYPE, newField, uid, type FieldMeta } from './field-meta';
 import { FieldProperties } from './PropertiesPanel';
@@ -134,6 +135,7 @@ export function FormBuilderPage() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [confirmStepDelete, setConfirmStepDelete] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     if (form && !def) {
@@ -301,6 +303,7 @@ export function FormBuilderPage() {
         <Button variant="outline" onClick={() => void doSave()} disabled={!dirty || busy || issues.length > 0}>{save.isPending ? 'Saving…' : 'Save'}</Button>
         {canPublish && (
           <>
+            <Button variant="outline" onClick={() => setSharing(true)}><Share2 /> Share{form.publicSettings?.enabled ? ' · on' : ''}</Button>
             {form.status === 'PUBLISHED' && <Button variant="ghost" onClick={() => unpublish.mutate()} disabled={busy}>Unpublish</Button>}
             <Button onClick={() => void doPublish()} disabled={busy || issues.length > 0 || !hasQuestions}>
               <Rocket /> {form.status === 'PUBLISHED' ? 'Publish changes' : 'Publish'}
@@ -308,6 +311,8 @@ export function FormBuilderPage() {
           </>
         )}
       </div>
+
+      {canPublish && <ShareFormDialog open={sharing} onOpenChange={setSharing} orgId={org.id} eventId={eventId} form={form} />}
 
       <div className="mt-1 h-6 px-2 text-sm" role="status" aria-live="polite">
         {message ? <span className={message.tone === 'ok' ? 'text-success' : 'text-destructive'}>{message.text}</span>
@@ -385,6 +390,14 @@ export function FormBuilderPage() {
                       <Input id="fs-submit" value={def.submitLabel ?? ''} placeholder="Submit" onChange={(e) => change({ ...def, submitLabel: e.target.value || undefined })} /></div>
                     <div className="space-y-1.5"><Label className="text-xs text-muted-foreground" htmlFor="fs-ok">Thank-you message</Label>
                       <Textarea id="fs-ok" rows={2} value={def.successMessage ?? ''} onChange={(e) => change({ ...def, successMessage: e.target.value || undefined })} /></div>
+                    <div className="space-y-1.5"><Label className="text-xs text-muted-foreground" htmlFor="fs-ptype">People who submit this become</Label>
+                      <select id="fs-ptype" className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm" value={def.participantType ?? ''}
+                        onChange={(e) => change({ ...def, participantType: (e.target.value || undefined) as FormDefinition['participantType'] })}>
+                        <option value="">Nothing special (attendee)</option>
+                        <option value="VOLUNTEER">Volunteers</option><option value="PERFORMER">Performers</option>
+                        <option value="SPEAKER">Speakers</option><option value="JUDGE">Judges</option>
+                      </select>
+                      <p className="text-xs text-muted-foreground">For application forms. Once you approve someone, their portal shows what fits that role.</p></div>
                     <hr />
                     <h3 className="text-sm font-semibold">This step</h3>
                     <div className="space-y-1.5"><Label className="text-xs text-muted-foreground" htmlFor="fs-st">Title</Label>

@@ -74,6 +74,8 @@ export const PERMISSIONS = {
 
   ANALYTICS_VIEW: 'analytics.view',
 
+  JUDGING_MANAGE: 'judging.manage',
+
   ROLE_VIEW: 'role.view',
   ROLE_CREATE: 'role.create',
   ROLE_UPDATE: 'role.update',

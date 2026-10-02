@@ -224,9 +224,11 @@ function RolesTab() {
   );
 }
 
+import { ThemeEditor } from '@/features/theme/ThemeEditor';
+
 export function PlatformAdminPage() {
   const { can } = useOrg();
-  const [tab, setTab] = useState<'permissions' | 'roles'>('permissions');
+  const [tab, setTab] = useState<'permissions' | 'roles' | 'appearance'>('permissions');
 
   if (!can(PERMISSIONS.PLATFORM_MANAGE)) return <PermissionDenied />;
 
@@ -236,18 +238,24 @@ export function PlatformAdminPage() {
       <p className="mt-1 text-sm text-muted-foreground">The permission catalog and system roles, shared by every organization.</p>
 
       <div className="mt-6 flex gap-2 border-b">
-        {(['permissions', 'roles'] as const).map((t) => (
+        {(['permissions', 'roles', 'appearance'] as const).map((t) => (
           <button
             key={t} onClick={() => setTab(t)}
             className={cn('border-b-2 px-3 py-2 text-sm font-medium', tab === t ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}
           >
-            {t === 'permissions' ? 'Permissions' : 'System roles'}
+            {t === 'permissions' ? 'Permissions' : t === 'roles' ? 'System roles' : 'Appearance'}
           </button>
         ))}
       </div>
 
       <div className="mt-6">
-        {tab === 'permissions' ? <PermissionsTab /> : <RolesTab />}
+        {tab === 'permissions' ? <PermissionsTab /> : tab === 'roles' ? <RolesTab /> : (
+          <div className="max-w-3xl rounded-xl border bg-card p-6 shadow-sm">
+            <h2 className="text-lg font-semibold">Platform look</h2>
+            <p className="mt-0.5 mb-5 text-sm text-muted-foreground">The default for every organization and event page. Organizations and events can override it with their own.</p>
+            <ThemeEditor scope="platform" />
+          </div>
+        )}
       </div>
     </div>
   );

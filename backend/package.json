@@ -8,7 +8,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "test:api": "node test/api-smoke.mjs && node test/api-smoke-ops.mjs && node test/api-smoke-public.mjs && node test/api-smoke-checkin.mjs && node test/api-smoke-phase8.mjs && node test/api-smoke-rbac.mjs && node test/api-smoke-account.mjs",
+    "test:api": "node test/api-smoke.mjs && node test/api-smoke-ops.mjs && node test/api-smoke-public.mjs && node test/api-smoke-checkin.mjs && node test/api-smoke-phase8.mjs && node test/api-smoke-rbac.mjs && node test/api-smoke-account.mjs && node test/api-smoke-forms.mjs && node test/api-smoke-portal.mjs && node test/api-smoke-shifts.mjs && node test/api-smoke-judging.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",

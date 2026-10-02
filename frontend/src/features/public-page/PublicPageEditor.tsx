@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ExternalLink, Eye, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Eye, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { ImageField } from '@/components/ImageField';
 import { ErrorState, ListSkeleton, PermissionDenied } from '@/components/states';
@@ -19,6 +19,7 @@ import { themeStyle } from '@/theme/theme-engine';
 import type { ThemeConfig, ThemeOverride } from '@/theme/theme.schema';
 import { fromLocalInput, toLocalInput } from '@/utils/format';
 import { usePageSnapshot, useSavePage, type PublicConfig } from './public-page.api';
+import { applyTemplate, PAGE_TEMPLATES, SECTION_ORDER, THEME_PRESETS } from './presets';
 
 const selectClass = 'h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -30,6 +31,7 @@ const SECTIONS: { key: SectionKey; label: string; hint: string }[] = [
   { key: 'speakers', label: 'Speakers', hint: 'People assigned as speakers.' },
   { key: 'venue', label: 'Venue', hint: 'Location, directions and a map link.' },
   { key: 'registration', label: 'Registration', hint: 'The sign-up form.' },
+  { key: 'forms', label: 'Forms', hint: 'Forms you share with a link, listed here while they are open.' },
   { key: 'feedback', label: 'Feedback', hint: 'Collect ratings after the event.' },
   { key: 'sponsors', label: 'Sponsors', hint: 'Appears once you add a sponsor.' },
   { key: 'faqs', label: 'FAQs', hint: 'Appears once you add a question.' },
@@ -122,6 +124,21 @@ export function PublicPageEditor() {
   const patch = <K extends keyof PublicConfig>(key: K, value: PublicConfig[K]) => { setConfig((c) => ({ ...c, [key]: value })); setDirty(true); setMessage(null); };
   const patchIn = <K extends 'hero' | 'venue' | 'contact' | 'registration' | 'feedback'>(key: K, value: Partial<NonNullable<PublicConfig[K]>>) => patch(key, { ...(config[key] ?? {}), ...value } as PublicConfig[K]);
   const setTheme = (v: ThemeOverride) => { setOverride((o) => ({ ...o, ...v })); setDirty(true); setMessage(null); };
+  const order = [...(config.order ?? []), ...SECTION_ORDER.filter((k) => !(config.order ?? []).includes(k))];
+  const move = (key: SectionKey, by: -1 | 1) => {
+    const i = order.indexOf(key); const j = i + by;
+    if (j < 0 || j >= order.length) return;
+    const next = [...order]; [next[i], next[j]] = [next[j]!, next[i]!];
+    patch('order', next);
+  };
+  const applyPreset = (t: (typeof THEME_PRESETS)[number]['theme']) => setTheme({ ...t });
+  const pickTemplate = (key: string) => {
+    const t = PAGE_TEMPLATES.find((x) => x.key === key)!;
+    setConfig((c) => applyTemplate(c, t));
+    const preset = THEME_PRESETS.find((p) => p.key === t.preset);
+    if (preset) setTheme({ ...preset.theme });
+    setDirty(true); setMessage(null);
+  };
   const faqs = config.faqs ?? [];
   const sponsors = config.sponsors ?? [];
 
@@ -130,6 +147,8 @@ export function PublicPageEditor() {
     const sections = Object.fromEntries(Object.entries(config.sections ?? {}).filter(([, on]) => on === false));
     const payload = clean({
       sections,
+      layout: config.layout,
+      order: config.order,
       hero: config.hero, venue: config.venue, contact: config.contact,
       faqs: faqs.filter((f) => f.question.trim() && f.answer.trim()).map((f) => ({ question: f.question.trim(), answer: f.answer.trim() })),
       sponsors: sponsors.filter((s) => s.name.trim()).map((s) => clean(s)!),
@@ -179,7 +198,50 @@ export function PublicPageEditor() {
         </div>
       </section>
 
+      <Card title="Start from a template" description="Picks a layout, section order, look and button text in one go. Your text, FAQs, sponsors and images stay. Nothing is saved until you press Save.">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {PAGE_TEMPLATES.map((t) => {
+            const p = THEME_PRESETS.find((x) => x.key === t.preset)!.theme;
+            return (
+              <li key={t.key}>
+                <button type="button" onClick={() => pickTemplate(t.key)} className="flex h-full w-full flex-col gap-2 rounded-xl border bg-background p-4 text-left transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                  <span className="flex gap-1" aria-hidden>{[p.secondary, p.primary, p.accent].map((c) => <span key={c} className="size-4 rounded-full border" style={{ background: c }} />)}</span>
+                  <span className="font-medium">{t.label}</span>
+                  <span className="text-xs text-muted-foreground">{t.blurb}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      <Card title="Layout" description="How visitors move around the page.">
+        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Navigation layout">
+          {([['top', 'Top bar', 'Section links across the top. Best for short pages.'], ['sidebar', 'Side menu', 'A menu on the left that follows the reader (a slide-down menu on phones). Best for long pages.']] as const).map(([v, l, h]) => (
+            <button key={v} type="button" role="radio" aria-checked={(config.layout ?? 'top') === v} onClick={() => patch('layout', v)}
+              className={cn('rounded-xl border p-4 text-left transition-colors', (config.layout ?? 'top') === v ? 'border-primary bg-primary/5' : 'hover:border-primary/50')}>
+              <span className="block font-medium">{l}</span><span className="mt-1 block text-xs text-muted-foreground">{h}</span>
+            </button>
+          ))}
+        </div>
+        <Field label="Headline style"><select className={cn(selectClass, 'max-w-xs')} value={config.hero?.style ?? 'banner'} onChange={(e) => patchIn('hero', { style: e.target.value as 'banner' | 'centered' })}><option value="banner">Left-aligned banner</option><option value="centered">Centred</option></select></Field>
+      </Card>
+
       <Card title="Branding" description="Colours and fonts for this event's page. Everything else inherits from your organization.">
+        <div>
+          <p className="mb-2 text-sm font-medium">Themes</p>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {THEME_PRESETS.map((p) => (
+              <li key={p.key}>
+                <button type="button" onClick={() => applyPreset(p.theme)} title={p.label}
+                  className="w-full overflow-hidden rounded-lg border text-left transition-colors hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                  <span className="flex h-8" aria-hidden><span className="flex-1" style={{ background: p.theme.secondary }} /><span className="flex-1" style={{ background: p.theme.primary }} /><span className="flex-1" style={{ background: p.theme.accent }} /></span>
+                  <span className="block px-2 py-1.5 text-xs">{p.label}{p.theme.mode === 'dark' && <span className="text-muted-foreground"> · dark</span>}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <ColorField label="Primary" value={effective.primary} onChange={(primary) => setTheme({ primary })} />
           <ColorField label="Secondary" value={effective.secondary} onChange={(secondary) => setTheme({ secondary })} />
@@ -214,14 +276,21 @@ export function PublicPageEditor() {
         <Field label="Button text" htmlFor="h-cta"><Input id="h-cta" className="max-w-xs" value={config.hero?.ctaLabel ?? ''} maxLength={30} placeholder="Register now" onChange={(e) => patchIn('hero', { ctaLabel: e.target.value })} /></Field>
       </Card>
 
-      <Card title="Sections" description="Turn parts of the page off. Sections with nothing to show are hidden automatically.">
+      <Card title="Sections" description="Use the arrows to reorder, and the switches to hide. Sections with nothing to show are hidden automatically.">
         <ul className="divide-y">
-          {SECTIONS.map((s) => (
-            <li key={s.key} className="flex items-center justify-between gap-4 py-2.5">
-              <div><Label htmlFor={`sec-${s.key}`} className="text-sm font-medium">{s.label}</Label><p className="text-xs text-muted-foreground">{s.hint}</p></div>
-              <Switch id={`sec-${s.key}`} checked={config.sections?.[s.key] !== false} onCheckedChange={(on) => patch('sections', { ...(config.sections ?? {}), [s.key]: on })} />
-            </li>
-          ))}
+          {order.map((k, i) => {
+            const s = SECTIONS.find((x) => x.key === k)!;
+            return (
+              <li key={s.key} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="flex shrink-0 flex-col">
+                  <button type="button" aria-label={`Move ${s.label} up`} disabled={i === 0} onClick={() => move(s.key, -1)} className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"><ArrowUp className="size-4" /></button>
+                  <button type="button" aria-label={`Move ${s.label} down`} disabled={i === order.length - 1} onClick={() => move(s.key, 1)} className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"><ArrowDown className="size-4" /></button>
+                </div>
+                <div className="min-w-0 flex-1"><Label htmlFor={`sec-${s.key}`} className="text-sm font-medium">{s.label}</Label><p className="text-xs text-muted-foreground">{s.hint}</p></div>
+                <Switch id={`sec-${s.key}`} checked={config.sections?.[s.key] !== false} onCheckedChange={(on) => patch('sections', { ...(config.sections ?? {}), [s.key]: on })} />
+              </li>
+            );
+          })}
         </ul>
       </Card>
 

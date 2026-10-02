@@ -91,3 +91,17 @@ the same room (case-insensitive) or one person assigned to two overlapping items
 
 Turning a module off for an event (`tasks_enabled`, `schedule_enabled`, `announcements_enabled`, `forms_enabled`)
 hides its tabs **and** makes its API return 403.
+
+## Appearance (platform and organization themes)
+
+Themes resolve **platform -> organization -> event**, each level a partial override of controlled tokens (colours, fonts,
+corners, light/dark; never CSS). Stored in `ThemeConfig` (`level`, `ownerId`).
+
+| Who | Where | API | Permission |
+| --- | --- | --- | --- |
+| Super admin | Platform admin -> Appearance | `GET/PUT/DELETE /platform/theme` | `platform.manage` |
+| Org admin | Organization settings -> Appearance | `GET/PUT/DELETE /organizations/:orgId/theme` | `organization.update` |
+| Event organizer | Event -> Public page -> Branding | `.../public-page/theme` | `event.update` |
+
+An org's theme styles its workspace (including dark mode) and is the starting point for its event pages; "Use the platform
+default" deletes the override. All changes are audited.

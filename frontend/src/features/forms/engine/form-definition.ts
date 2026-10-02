@@ -4,12 +4,15 @@
  * The backend re-validates every submission and is authoritative - keep both in sync.
  */
 import { z } from 'zod';
+import { FormulaError, MAX_FORMULA_LENGTH, parseFormula } from './formula';
 
 export const INPUT_FIELD_TYPES = [
   'text', 'textarea', 'number', 'email', 'phone', 'url', 'password',
   'date', 'time', 'datetime',
   'dropdown', 'multiselect', 'radio', 'checkbox',
   'file', 'image', 'rating', 'address', 'signature',
+  /** Read-only: computed from other answers by `formula`. */
+  'calculated',
 ] as const;
 export const LAYOUT_FIELD_TYPES = ['section', 'info'] as const;
 export const FIELD_TYPES = [...INPUT_FIELD_TYPES, ...LAYOUT_FIELD_TYPES] as const;
@@ -34,7 +37,12 @@ export const conditionSchema = z.object({
 export type Rule = z.infer<typeof ruleSchema>;
 export type Condition = z.infer<typeof conditionSchema>;
 
-const optionSchema = z.object({ label: z.string().trim().min(1).max(100), value: z.string().trim().min(1).max(100) });
+const optionSchema = z.object({
+  label: z.string().trim().min(1).max(100),
+  value: z.string().trim().min(1).max(100),
+  /** Numeric worth of this choice, used by calculated fields (e.g. a ticket price). */
+  amount: z.number().min(-1e9).max(1e9).optional(),
+});
 
 export const fieldSchema = z.object({
   id: z.string().min(1).max(40),
@@ -59,6 +67,11 @@ export const fieldSchema = z.object({
     .optional(),
   stepId: z.string().max(40).optional(),
   visibleWhen: conditionSchema.optional(),
+  /** calculated fields only */
+  formula: z.string().max(MAX_FORMULA_LENGTH).optional(),
+  decimals: z.number().int().min(0).max(6).optional(),
+  prefix: z.string().max(6).optional(),
+  suffix: z.string().max(12).optional(),
 });
 export type FormField = z.infer<typeof fieldSchema>;
 
@@ -74,6 +87,8 @@ export const formDefinitionSchema = z
     fields: z.array(fieldSchema).max(100),
     submitLabel: z.string().max(40).optional(),
     successMessage: z.string().max(500).optional(),
+    /** What people who submit this form become at the event (e.g. a volunteer application). Drives their portal. */
+    participantType: z.enum(['ATTENDEE', 'VOLUNTEER', 'PERFORMER', 'SPEAKER', 'JUDGE']).optional(),
   })
   .superRefine((def, ctx) => {
     const issue = (message: string, path: (string | number)[]) => ctx.addIssue({ code: 'custom', message, path });
@@ -94,6 +109,37 @@ export const formDefinitionSchema = z
         if (new Set(vals).size !== vals.length) issue('Option values must be unique', ['fields', i, 'options']);
       }
     });
+
+    // Calculated fields: valid formula, only known questions, and no circular references.
+    const byKey = new Map(def.fields.map((f) => [f.key, f]));
+    const deps = new Map<string, string[]>();
+    def.fields.forEach((f, i) => {
+      if (f.type !== 'calculated') return;
+      if (!f.formula) return issue('Enter a formula', ['fields', i, 'formula']);
+      try {
+        const { refs } = parseFormula(f.formula);
+        for (const r of refs) {
+          const target = byKey.get(r);
+          if (!target) issue(`Formula refers to unknown question "${r}"`, ['fields', i, 'formula']);
+          else if (r === f.key) issue('A calculation cannot use its own result', ['fields', i, 'formula']);
+          else if (isLayoutType(target.type)) issue(`"${r}" is not a question`, ['fields', i, 'formula']);
+        }
+        deps.set(f.key, refs.filter((r) => byKey.get(r)?.type === 'calculated'));
+      } catch (e) {
+        if (e instanceof FormulaError) issue(e.message, ['fields', i, 'formula']);
+        else throw e;
+      }
+    });
+    const state = new Map<string, 1 | 2>();
+    const visit = (k: string): boolean => {
+      if (state.get(k) === 2) return false;
+      if (state.get(k) === 1) return true;
+      state.set(k, 1);
+      const cyc = (deps.get(k) ?? []).some(visit);
+      state.set(k, 2);
+      return cyc;
+    };
+    for (const k of deps.keys()) if (visit(k)) { issue('Calculations refer to each other in a circle', ['fields']); break; }
 
     def.fields.forEach((f, i) => {
       f.visibleWhen?.rules.forEach((r, j) => {

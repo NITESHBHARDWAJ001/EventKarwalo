@@ -6,6 +6,7 @@ import { BrandWordmark } from '@/components/Brand';
 import { EmptyState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { CreateOrgDialog } from '@/features/organizations/CreateOrgDialog';
+import { useParticipations } from '@/features/portal/portal.api';
 import { useSession } from '@/stores/session.store';
 
 export function SelectOrgPage() {
@@ -17,8 +18,11 @@ export function SelectOrgPage() {
   const qc = useQueryClient();
   const signOut = async () => { await logout(); qc.clear(); navigate('/login', { replace: true }); };
 
+  // A person with no organization but with registrations belongs in their own area, not an empty picker.
   // Skip the picker when there's nothing to pick — but only on first landing, not when switching.
   const switching = (useLocation().state as { switching?: boolean } | null)?.switching;
+  const mine = useParticipations();
+  if (orgs.length === 0 && mine.data && mine.data.length > 0 && !switching) return <Navigate to="/me" replace />;
   if (orgs.length === 1 && !switching) {
     return <Navigate to={`/o/${orgs[0]!.slug}/dashboard`} replace />;
   }
@@ -31,7 +35,10 @@ export function SelectOrgPage() {
           <h1 className="text-3xl font-semibold">Choose a workspace</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">Signed in as {me.user.email} · <Link to="/account" className="text-primary hover:underline">Your account</Link></p>
         </div>
-        {orgs.length > 0 && <Button variant="outline" onClick={() => setCreating(true)}><Plus /> New</Button>}
+        <div className="flex gap-2">
+          <Button variant="outline" render={<Link to="/me" />} nativeButton={false}>My events</Button>
+          {orgs.length > 0 && <Button variant="outline" onClick={() => setCreating(true)}><Plus /> New</Button>}
+        </div>
       </div>
 
       {orgs.length === 0 ? (

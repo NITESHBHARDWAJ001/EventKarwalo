@@ -1,6 +1,6 @@
 import {
   AlignLeft, AtSign, Calendar, CalendarClock, CheckSquare, ChevronDownSquare, Clock, Hash, Heading, Image as ImageIcon, Info,
-  KeyRound, Link2, ListChecks, MapPin, Paperclip, Phone, PenLine, Star, Type, CircleDot, type LucideIcon,
+  KeyRound, Link2, ListChecks, MapPin, Paperclip, Phone, PenLine, Star, Type, CircleDot, Calculator, type LucideIcon,
 } from 'lucide-react';
 import type { FieldType, FormDefinition, FormField } from '../engine/form-definition';
 
@@ -31,6 +31,7 @@ export const FIELD_META: FieldMeta[] = [
   { type: 'file', label: 'File upload', icon: Paperclip, group: 'Advanced', defaultLabel: 'Upload a file' },
   { type: 'image', label: 'Image upload', icon: ImageIcon, group: 'Advanced', defaultLabel: 'Upload an image' },
   { type: 'address', label: 'Address', icon: MapPin, group: 'Advanced', defaultLabel: 'Address' },
+  { type: 'calculated', label: 'Calculation', icon: Calculator, group: 'Advanced', defaultLabel: 'Total' },
   { type: 'signature', label: 'Signature', icon: PenLine, group: 'Advanced', defaultLabel: 'Signature' },
   { type: 'section', label: 'Section heading', icon: Heading, group: 'Layout', defaultLabel: 'Section title' },
   { type: 'info', label: 'Information', icon: Info, group: 'Layout', defaultLabel: 'Information' },
@@ -60,6 +61,7 @@ export function newField(type: FieldType, def: FormDefinition, stepId: string): 
   if (type === 'dropdown' || type === 'radio' || type === 'multiselect') {
     field.options = [{ label: 'Option 1', value: 'option_1' }, { label: 'Option 2', value: 'option_2' }];
   }
+  if (type === 'calculated') { field.formula = '0'; field.decimals = 2; }
   if (type === 'info') field.content = 'Add helpful details for people filling in this form.';
   if (type === 'checkbox') field.required = true;
   return field;
@@ -68,7 +70,7 @@ export function newField(type: FieldType, def: FormDefinition, stepId: string): 
 /** Templates for the "new form" dialog. */
 export interface FormTemplate { id: string; name: string; description: string; purpose: 'GENERAL' | 'REGISTRATION' | 'FEEDBACK'; build: () => FormDefinition }
 
-const q = (type: FieldType, label: string, over: Partial<FormField> = {}, taken = new Set<string>()): FormField => {
+export const q = (type: FieldType, label: string, over: Partial<FormField> = {}, taken = new Set<string>()): FormField => {
   const key = keyFromLabel(label, taken);
   taken.add(key);
   return { id: uid(), type, label, key, required: false, ...over };

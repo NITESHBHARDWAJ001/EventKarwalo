@@ -6,13 +6,17 @@ const httpsUrl = z.string().trim().max(500).url().refine((u) => u.startsWith('ht
 /** Images must come from our own signed Cloudinary uploads. */
 const imageUrl = z.string().trim().max(500).url().refine((u) => u.startsWith('https://res.cloudinary.com/'), 'Upload the image instead of linking to it');
 
-export const SECTION_KEYS = ['about', 'announcements', 'schedule', 'subEvents', 'speakers', 'venue', 'registration', 'feedback', 'sponsors', 'faqs', 'contact'] as const;
+export const SECTION_KEYS = ['about', 'announcements', 'schedule', 'subEvents', 'speakers', 'venue', 'registration', 'forms', 'feedback', 'sponsors', 'faqs', 'contact'] as const;
 export type SectionKey = (typeof SECTION_KEYS)[number];
 
 export const publicConfigSchema = z
   .object({
     sections: z.object(Object.fromEntries(SECTION_KEYS.map((k) => [k, z.boolean()])) as Record<SectionKey, z.ZodBoolean>).partial(),
-    hero: z.object({ headline: text(120), subheadline: text(240), ctaLabel: text(30) }).partial(),
+    hero: z.object({ headline: text(120), subheadline: text(240), ctaLabel: text(30), style: z.enum(['banner', 'centered']) }).partial(),
+    /** Where the section links live: a top bar (default) or a side panel. */
+    layout: z.enum(['top', 'sidebar']),
+    /** Section order. Anything not listed keeps its default place after the listed ones. */
+    order: z.array(z.enum(SECTION_KEYS)).max(SECTION_KEYS.length).refine((a) => new Set(a).size === a.length, 'Each section can be listed once'),
     venue: z.object({ mapUrl: httpsUrl, directions: text(1000) }).partial(),
     contact: z
       .object({
@@ -48,6 +52,12 @@ export type PublicConfig = z.infer<typeof publicConfigSchema>;
 
 export { imageUrl as cloudinaryImageUrl };
 
+/** The listed order first, then any section the list forgot, in the default order. */
+export function resolveOrder(order: SectionKey[] | undefined): SectionKey[] {
+  const listed = order ?? [];
+  return [...listed, ...SECTION_KEYS.filter((k) => !listed.includes(k))];
+}
+
 /** Stored JSON is untrusted-ish: a malformed value must never 500 the public page. */
 export function readPublicConfig(raw: unknown): PublicConfig {
   const r = publicConfigSchema.safeParse(raw);
@@ -56,7 +66,7 @@ export function readPublicConfig(raw: unknown): PublicConfig {
 
 export interface ContentPresence {
   hasSponsors: boolean; hasFaqs: boolean; hasContact: boolean; hasSpeakers: boolean; hasSchedule: boolean;
-  hasSubEvents: boolean; hasFeedbackForm: boolean;
+  hasSubEvents: boolean; hasFeedbackForm: boolean; hasForms: boolean;
 }
 
 /** A section shows only when it is enabled (default: on) AND has something to show. */
@@ -70,6 +80,7 @@ export function effectiveSections(config: PublicConfig, c: ContentPresence): Rec
     speakers: on('speakers') && c.hasSpeakers,
     venue: on('venue'),
     registration: on('registration'),
+    forms: on('forms') && c.hasForms,
     feedback: on('feedback') && c.hasFeedbackForm,
     sponsors: on('sponsors') && c.hasSponsors,
     faqs: on('faqs') && c.hasFaqs,

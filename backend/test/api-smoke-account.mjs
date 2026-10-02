@@ -89,7 +89,39 @@ ok(!JSON.stringify(r.json).includes('publicConfig') && !('id' in r.json.organiza
 ok((await call('GET', '/public/organizations?q=zzz-none', null)).json.organizations.length === 0, 'directory search filters');
 ok((await call('GET', '/public/organizations/does-not-exist', null)).status === 404, 'unknown organization -> 404');
 
+// ---- appearance: platform default and organization override
+const superToken = await login('superadmin@eventkarwalo.dev');
+r = await call('GET', '/platform/theme', superToken);
+ok(r.status === 200 && r.json.theme.primary, 'super admin can read the platform theme', r.text.slice(0, 120));
+const platformBefore = r.json.override;
+ok((await call('GET', '/platform/theme', adminToken)).status === 403, 'an org admin cannot read the platform theme');
+ok((await call('PUT', '/platform/theme', adminToken, { primary: '#111111' })).status === 403, 'an org admin cannot change the platform theme');
+ok((await call('PUT', '/platform/theme', superToken, { primary: 'red' })).status === 400, 'platform theme colours must be 6-digit hex');
+r = await call('PUT', '/platform/theme', superToken, { ...platformBefore, primary: '#0E7490' });
+ok(r.status === 200 && r.json.theme.primary === '#0E7490', 'super admin sets the platform default', r.text.slice(0, 120));
+r = await call('GET', `/organizations/${org.id}/context`, token);
+ok(r.json.theme.primary === '#0E7490', 'an org with no override inherits the platform theme');
+
+r = await call('GET', `/organizations/${org.id}/theme`, token);
+ok(r.status === 200 && Object.keys(r.json.override).length === 0 && r.json.inherited.primary === '#0E7490', 'org admin reads its theme (nothing overridden yet)', r.text.slice(0, 160));
+r = await call('PUT', `/organizations/${org.id}/theme`, token, { primary: '#B5179E', mode: 'dark', radius: 'round' });
+ok(r.status === 200 && r.json.theme.primary === '#B5179E' && r.json.theme.secondary === r.json.inherited.secondary, 'org override wins, everything else still inherits', r.text.slice(0, 160));
+r = await call('GET', `/organizations/${org.id}/context`, token);
+ok(r.json.theme.mode === 'dark' && r.json.theme.primary === '#B5179E', 'the workspace context now carries the org theme');
+ok((await call('GET', `/organizations/${org2.id}/context`, token)).json.theme.primary === '#0E7490', 'another org is unaffected');
+ok((await call('PUT', `/organizations/${org.id}/theme`, token, { primary: 'nope' })).status === 400, 'org theme colours are validated');
+ok((await call('PUT', `/organizations/${org.id}/theme`, token, { logoUrl: 'javascript:alert(1)' })).status === 400, 'org theme links must be https');
+ok((await call('PUT', `/organizations/${org.id}/theme`, managerToken, { primary: '#000000' })).status >= 403, 'people outside the org cannot restyle it');
+ok((await call('PUT', `/organizations/${org.id}/theme`, null, { primary: '#000000' })).status === 401, 'anonymous cannot restyle an org');
+r = await call('DELETE', `/organizations/${org.id}/theme`, token);
+ok(r.status === 200 && r.json.theme.primary === '#0E7490', 'resetting returns to the platform default');
+await call('DELETE', '/platform/theme', superToken);
+await call('PUT', '/platform/theme', superToken, platformBefore);
+r = await call('GET', '/platform/theme', superToken);
+ok(JSON.stringify(r.json.override) === JSON.stringify(platformBefore), 'platform theme restored after the test', r.text.slice(0, 160));
+
 // cleanup
+await prisma.themeConfig.deleteMany({ where: { level: 'ORGANIZATION', ownerId: { in: [org.id, org2.id] } } });
 await prisma.organization.deleteMany({ where: { id: { in: [org.id, org2.id] } } });
 await prisma.auditLog.deleteMany({ where: { actorId: userId } });
 await prisma.user.delete({ where: { id: userId } });

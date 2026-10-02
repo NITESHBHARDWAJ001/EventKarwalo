@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { Check, Circle, Clock, ListChecks } from 'lucide-react';
 import { useOrg } from '@/hooks/useOrg';
 import { PERMISSIONS } from '@/config/permissions';
@@ -12,6 +12,7 @@ const timeFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numer
 
 /** "Is my event ready?" and "what needs attention?" — derived from real event state, not decoration. */
 export function EventOverviewPage() {
+  const setupWarning = (useLocation().state as { setupWarning?: string } | null)?.setupWarning;
   const { eventId = '' } = useParams();
   const { org, can, assignedOnly } = useOrg();
   const { data } = useEvent(org.id, eventId);
@@ -49,6 +50,7 @@ export function EventOverviewPage() {
 
   return (
     <div className="space-y-6">
+      {setupWarning && <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">{setupWarning}</p>}
       {(tasksOn || scheduleOn) && (
         <div className="grid gap-6 lg:grid-cols-2">
           {scheduleOn && (

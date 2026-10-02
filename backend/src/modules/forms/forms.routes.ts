@@ -7,7 +7,9 @@ import { PERMISSIONS as P } from '../permissions/permission-keys';
 import { authorize } from '../rbac/rbac.service';
 import { eventInOrg, requireEventFeature } from '../events/event-access';
 import * as forms from './forms.service';
+import { updateSharing } from './form-sharing';
 import * as subs from '../submissions/submissions.service';
+import * as portal from '../portal/portal.service';
 
 /** Mounted at /organizations/:orgId/events/:eventId/forms */
 export const formsRouter = Router({ mergeParams: true });
@@ -70,10 +72,17 @@ formsRouter.post('/:formId/duplicate', requirePermission(P.FORM_CREATE), eventIn
   res.status(201).json({ form: await forms.duplicateForm(req.user!.id, orgId, eventId, formId) });
 }));
 
+formsRouter.put('/:formId/sharing', requirePermission(P.FORM_PUBLISH), eventInOrg, handler(async (req, res) => {
+  const { orgId, eventId, formId } = ids(req);
+  const form = await updateSharing(req.user!.id, orgId, eventId, formId, req.body);
+  res.json({ form: { id: form.id, publicCode: form.publicCode, publicSettings: form.publicSettings } });
+}));
+
 // ---- submissions ----
 const listQuerySchema = z.object({
   status: z.enum(['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED']).optional(),
   q: z.string().trim().max(100).optional(),
+  participantType: z.enum(['ATTENDEE', 'VOLUNTEER', 'PERFORMER', 'SPEAKER', 'JUDGE']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -107,6 +116,11 @@ formsRouter.post('/:formId/submissions', requirePermission(P.SUBMISSION_UPDATE),
 formsRouter.get('/:formId/submissions/:submissionId', requirePermission(P.SUBMISSION_VIEW), eventInOrg, handler(async (req, res) => {
   const { eventId, formId, submissionId } = ids(req);
   res.json({ submission: await subs.getSubmission(eventId, formId, submissionId) });
+}));
+
+formsRouter.patch('/:formId/submissions/:submissionId/participant-type', requirePermission(P.SUBMISSION_UPDATE), eventInOrg, handler(async (req, res) => {
+  const { orgId, eventId, formId, submissionId } = ids(req);
+  res.json(await portal.setParticipantType(req.user!.id, orgId, eventId, formId, submissionId, (req.body as { participantType?: unknown }).participantType));
 }));
 
 formsRouter.patch('/:formId/submissions/:submissionId/status', requirePermission(P.SUBMISSION_UPDATE), eventInOrg, handler(async (req, res) => {

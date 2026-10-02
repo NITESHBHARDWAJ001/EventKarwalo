@@ -4,7 +4,7 @@ import { withOfflineCache } from '@/utils/offline-cache';
 import type { ThemeConfig } from '@/theme/theme.schema';
 import type { FormDefinition } from '@/features/forms/engine/form-definition';
 
-export type SectionKey = 'about' | 'announcements' | 'schedule' | 'subEvents' | 'speakers' | 'venue' | 'registration' | 'feedback' | 'sponsors' | 'faqs' | 'contact';
+export type SectionKey = 'about' | 'announcements' | 'schedule' | 'subEvents' | 'speakers' | 'venue' | 'registration' | 'forms' | 'feedback' | 'sponsors' | 'faqs' | 'contact';
 export type Kind = 'SUB_EVENT' | 'SESSION' | 'ACTIVITY' | 'ROUND';
 
 export type PublicRegistration =
@@ -23,7 +23,9 @@ export interface PublicEvent {
   };
   theme: ThemeConfig;
   sections: Record<SectionKey, boolean>;
-  hero: { headline?: string; subheadline?: string; ctaLabel?: string };
+  layout: 'top' | 'sidebar';
+  order: SectionKey[];
+  hero: { headline?: string; subheadline?: string; ctaLabel?: string; style?: 'banner' | 'centered' };
   venue: { mapUrl?: string; directions?: string };
   contact: { email?: string; phone?: string; website?: string; social?: Partial<Record<'instagram' | 'x' | 'linkedin' | 'youtube' | 'facebook', string>> };
   faqs: { question: string; answer: string }[];
@@ -34,6 +36,8 @@ export interface PublicEvent {
   structure: { id: string; name: string; kind: Kind; description: string | null; location: string | null; startsAt: string | null; children: { id: string; name: string; kind: Kind; startsAt: string | null }[] }[];
   registration: PublicRegistration | null;
   feedback: PublicFeedback | null;
+  /** Open, shareable forms (opened at /f/:code). */
+  forms: { name: string; description: string | null; code: string }[];
   preview: boolean;
 }
 

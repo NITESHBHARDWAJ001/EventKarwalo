@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { isLayoutType, type FormDefinition, type FormField } from './engine/form-definition';
-import { validateSubmission, validateValue, visibleFieldIds, type AnswerMap } from './engine/form-engine';
+import { computeCalculated, validateSubmission, validateValue, visibleFieldIds, type AnswerMap } from './engine/form-engine';
 import { FieldInput } from './fields/FieldInput';
 import type { UploadFn } from './upload';
 
@@ -19,6 +19,9 @@ interface Props {
   upload?: UploadFn;
   /** Render without action buttons' submit (read-only preview). */
   preview?: boolean;
+  /** When given, shows a "Save and finish later" button that hands over the answers so far. */
+  onSaveDraft?: (values: AnswerMap) => void | Promise<void>;
+  savingDraft?: boolean;
 }
 
 function initialValues(def: FormDefinition, initial?: AnswerMap): AnswerMap {
@@ -31,7 +34,7 @@ function initialValues(def: FormDefinition, initial?: AnswerMap): AnswerMap {
 }
 
 /** Renders any form definition: steps, conditional visibility, per-step + final validation. */
-export function FormRenderer({ definition, onSubmit, submitting, submitLabel, initial, serverErrors, upload, preview }: Props) {
+export function FormRenderer({ definition, onSubmit, submitting, submitLabel, initial, serverErrors, upload, preview, onSaveDraft, savingDraft }: Props) {
   const [values, setValues] = useState<AnswerMap>(() => initialValues(definition, initial));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [stepIndex, setStepIndex] = useState(0);
@@ -39,6 +42,8 @@ export function FormRenderer({ definition, onSubmit, submitting, submitLabel, in
   useEffect(() => { if (serverErrors) setErrors(serverErrors); }, [serverErrors]);
 
   const visible = useMemo(() => visibleFieldIds(definition, values), [definition, values]);
+  // Live totals for calculated fields. Display only: the server recomputes them when the form is submitted.
+  const computed = useMemo(() => computeCalculated(definition, values, visible), [definition, values, visible]);
   const firstStep = definition.steps[0]!.id;
   const fieldsOfStep = (i: number): FormField[] =>
     definition.fields.filter((f) => (f.stepId ?? firstStep) === definition.steps[i]!.id && visible.has(f.id));
@@ -121,16 +126,17 @@ export function FormRenderer({ definition, onSubmit, submitting, submitLabel, in
 
       <div className="space-y-5">
         {fieldsOfStep(current).map((f) => (
-          <FieldInput key={f.id} field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => setValue(f, v)} upload={upload} disabled={submitting} />
+          <FieldInput key={f.id} field={f} value={f.type === 'calculated' ? computed[f.key] : values[f.key]} error={errors[f.key]} onChange={(v) => setValue(f, v)} upload={upload} disabled={submitting} />
         ))}
         {fieldsOfStep(current).length === 0 && <p className="text-sm text-muted-foreground">This form has no questions yet.</p>}
       </div>
 
       {!preview && (
-        <div className="flex justify-between gap-3 pt-2">
-          {multi && position > 0
-            ? <Button type="button" variant="ghost" onClick={() => setStepIndex(activeSteps[position - 1]!)}>Back</Button>
-            : <span />}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div className="flex items-center gap-2">
+            {multi && position > 0 && <Button type="button" variant="ghost" onClick={() => setStepIndex(activeSteps[position - 1]!)}>Back</Button>}
+            {onSaveDraft && <Button type="button" variant="outline" disabled={savingDraft || submitting} onClick={() => void onSaveDraft(values)}><Save /> {savingDraft ? 'Saving…' : 'Save and finish later'}</Button>}
+          </div>
           <Button type="submit" disabled={submitting}>
             {isLast ? (submitting ? 'Submitting…' : submitLabel ?? definition.submitLabel ?? 'Submit') : 'Continue'}
           </Button>

@@ -4,7 +4,7 @@ import { prisma } from '../../database/prisma';
 import { HttpError } from '../../common/utils/http-error';
 import { toCsv } from '../../common/utils/csv';
 import { audit } from '../audit/audit.service';
-import { formDefinitionSchema, isLayoutType } from '../forms/form-definition';
+import { formDefinitionSchema, isLayoutType, type FormDefinition } from '../forms/form-definition';
 import { validateSubmission } from '../forms/form-engine';
 import { getFormInEvent } from '../forms/forms.service';
 import { resolveFeatureFlags } from '../feature-flags/feature-flags.service';
@@ -30,6 +30,13 @@ export class SubmissionValidationError extends HttpError {
  * The single entry point for creating a submission. Staff manual entry uses it today;
  * the public registration endpoint (Phase 6) will call the same function.
  */
+/** The lower-cased answer to the form's first email question: what links a registration to an account. */
+export function submissionEmail(definition: FormDefinition, data: Record<string, unknown>): string | null {
+  const field = definition.fields.find((f) => f.type === 'email');
+  const raw = field ? data[field.key] : null;
+  return typeof raw === 'string' && raw.trim() ? raw.trim().toLowerCase() : null;
+}
+
 export async function createSubmission(opts: {
   eventId: string;
   formId: string;
@@ -44,13 +51,15 @@ export async function createSubmission(opts: {
   const { data, errors } = validateSubmission(definition, opts.data);
   if (Object.keys(errors).length) throw new SubmissionValidationError(errors);
 
+  const emailNormalized = submissionEmail(definition, data);
+
   // The reference is random; on the (astronomically unlikely) collision, try again.
   for (let attempt = 0; ; attempt++) {
     try {
       return await prisma.formSubmission.create({
         data: {
           formId: form.id, eventId: form.eventId, orgId: form.orgId, formVersion: form.version, publicRef: makePublicRef(),
-          submittedById: opts.submittedById ?? null, status: 'SUBMITTED',
+          submittedById: opts.submittedById ?? null, emailNormalized, participantType: definition.participantType ?? 'ATTENDEE', status: 'SUBMITTED',
           data: data as Prisma.InputJsonValue, metadata: opts.metadata,
         },
       });
@@ -63,6 +72,7 @@ export async function createSubmission(opts: {
 
 export interface SubmissionQuery {
   status?: SubmissionStatus;
+  participantType?: 'ATTENDEE' | 'VOLUNTEER' | 'PERFORMER' | 'SPEAKER' | 'JUDGE';
   q?: string;
   page: number;
   pageSize: number;
@@ -70,7 +80,10 @@ export interface SubmissionQuery {
 
 export async function listSubmissions(eventId: string, formId: string, query: SubmissionQuery) {
   const conditions: Prisma.Sql[] = [Prisma.sql`"formId" = ${formId}`, Prisma.sql`"eventId" = ${eventId}`];
+  // Half-finished, saved-for-later responses aren't responses yet: only listed when asked for by name.
   if (query.status) conditions.push(Prisma.sql`status = ${query.status}::"SubmissionStatus"`);
+  else conditions.push(Prisma.sql`status <> 'DRAFT'`);
+  if (query.participantType) conditions.push(Prisma.sql`"participantType" = ${query.participantType}::"ParticipantType"`);
   if (query.q) conditions.push(Prisma.sql`data::text ILIKE ${'%' + query.q.replace(/[%_\\]/g, '\\$&') + '%'}`);
   const where = Prisma.join(conditions, ' AND ');
 
@@ -125,7 +138,7 @@ export async function exportSubmissionsCsv(eventId: string, formId: string): Pro
   const form = await getFormInEvent(eventId, formId);
   const def = formDefinitionSchema.parse(form.publishedDefinition ?? form.definition);
   const fields = def.fields.filter((f) => !isLayoutType(f.type) && f.type !== 'password' && f.type !== 'signature');
-  const subs = await prisma.formSubmission.findMany({ where: { formId, eventId }, orderBy: { submittedAt: 'asc' }, take: 50_000 });
+  const subs = await prisma.formSubmission.findMany({ where: { formId, eventId, status: { not: 'DRAFT' } }, orderBy: { submittedAt: 'asc' }, take: 50_000 });
 
   return toCsv(
     ['Submission ID', 'Submitted at', 'Status', ...fields.map((f) => f.label || f.key)],

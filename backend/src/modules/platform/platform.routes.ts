@@ -4,6 +4,8 @@ import { requirePermission } from '../../common/guards/require-permission';
 import { handler } from '../../common/utils/http-error';
 import { prisma } from '../../database/prisma';
 import { PERMISSIONS as P } from '../permissions/permission-keys';
+import { audit } from '../audit/audit.service';
+import { readThemeOverride, resetThemeOverride, resolveTheme, saveThemeOverride } from '../themes/themes.service';
 import * as roles from '../rbac/roles.service';
 import { createPermissionSchema, roleInputSchema, updateRoleSchema } from '../rbac/roles.schemas';
 
@@ -60,4 +62,24 @@ platformRouter.patch('/roles/:roleId', requirePermission(P.ROLE_UPDATE), handler
 platformRouter.delete('/roles/:roleId', requirePermission(P.ROLE_DELETE), handler(async (req, res) => {
   await roles.deleteRole(req.user!.id, null, req.params.roleId as string);
   res.status(204).end();
+}));
+
+// The platform default look: every organization and event inherits from it unless they override it.
+const PLATFORM = { level: 'PLATFORM', ownerId: null } as const;
+const platformTheme = async () => ({ override: await readThemeOverride(PLATFORM), theme: await resolveTheme({}) });
+
+platformRouter.get('/theme', requirePermission(P.PLATFORM_MANAGE), handler(async (_req, res) => {
+  res.json(await platformTheme());
+}));
+
+platformRouter.put('/theme', requirePermission(P.PLATFORM_MANAGE), handler(async (req, res) => {
+  const tokens = await saveThemeOverride(PLATFORM, req.body);
+  await audit({ actorId: req.user!.id, action: 'platform.theme_updated', entity: 'theme', entityId: 'platform', metadata: { keys: Object.keys(tokens) } });
+  res.json(await platformTheme());
+}));
+
+platformRouter.delete('/theme', requirePermission(P.PLATFORM_MANAGE), handler(async (req, res) => {
+  await resetThemeOverride(PLATFORM);
+  await audit({ actorId: req.user!.id, action: 'platform.theme_reset', entity: 'theme', entityId: 'platform' });
+  res.json(await platformTheme());
 }));

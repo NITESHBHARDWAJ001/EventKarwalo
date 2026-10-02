@@ -47,6 +47,10 @@ model User {
   refreshTokens   RefreshToken[]
   auditLogs       AuditLog[]
   memberships     OrganizationMember[]
+  shiftSignups    ShiftSignup[]
+  teamMemberships TeamMember[]
+  judgingRoles    JudgingRoundJudge[]
+  scoresGiven     Score[]
 }
 
 model Organization {
@@ -230,6 +234,8 @@ model Event {
   /// Public microsite configuration (sections, hero text, contact, FAQs, sponsors, registration rules).
   /// Validated by publicConfigSchema; kept as JSON because it is presentation config, not relational data.
   publicConfig         Json        @default("{}")
+  /// Which portal cards each kind of participant sees, plus welcome notes. Validated by portalSettingsSchema.
+  portalSettings       Json        @default("{}")
   createdById          String?
   clonedFromId         String?
   createdAt            DateTime    @default(now())
@@ -241,6 +247,9 @@ model Event {
   collections   Collection[]
   tasks         Task[]
   announcements Announcement[]
+  shifts        Shift[]
+  teams         Team[]
+  judgingRounds JudgingRound[]
   passes        QrPass[]
   certificateTemplates CertificateTemplate[]
   certificates         Certificate[]
@@ -283,6 +292,14 @@ enum FormPurpose {
   FEEDBACK
 }
 
+enum ParticipantType {
+  ATTENDEE
+  VOLUNTEER
+  PERFORMER
+  SPEAKER
+  JUDGE
+}
+
 enum SubmissionStatus {
   DRAFT
   SUBMITTED
@@ -307,6 +324,10 @@ model Form {
   /// Incremented on every publish; submissions record the version they were made against.
   version             Int         @default(0)
   publishedAt         DateTime?
+  /// Unguessable code behind the shareable public link /f/:code. NULL until the organizer turns the link on.
+  publicCode          String?     @unique
+  /// Sharing + style: { enabled, closesAt, limit, uniqueEmail, theme }. Changing it never needs a republish.
+  publicSettings      Json        @default("{}")
   createdById         String?
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
@@ -326,6 +347,9 @@ model FormSubmission {
   /// Random, unguessable code the registrant keeps to check their status (e.g. "K7QM-2XFD-9RTB").
   publicRef     String?          @unique
   submittedById String?
+  /// Lower-cased email from the form's first email question. Links the registration to an account with the same email.
+  emailNormalized String?
+  participantType ParticipantType @default(ATTENDEE)
   status        SubmissionStatus @default(SUBMITTED)
   data          Json
   metadata      Json?
@@ -336,6 +360,7 @@ model FormSubmission {
 
   @@index([formId, status])
   @@index([eventId])
+  @@index([emailNormalized])
 }
 
 /// Collection = configurable table (Participants, Volunteers, Sponsors, ...). Fields are JSON config; rows are DataRecord.
@@ -384,6 +409,153 @@ enum TaskPriority {
   MEDIUM
   HIGH
   URGENT
+}
+
+enum JudgingStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+/// People entering together (a hackathon team, a band, a pair). The unit that gets judged.
+model Team {
+  id          String   @id @default(cuid())
+  orgId       String
+  eventId     String
+  /// The competition or track this team enters, if the event has several.
+  subEventId  String?
+  name        String
+  /// Short secret code teammates use to join.
+  joinCode    String   @unique
+  capacity    Int      @default(4)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event   Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  members TeamMember[]
+  entries RoundEntry[]
+  scores  Score[]
+
+  @@unique([eventId, name])
+  @@index([eventId])
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  /// Denormalized so "one team per person per event" is a database rule, not just an app rule.
+  eventId  String
+  userId   String
+  isLeader Boolean  @default(false)
+  joinedAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@unique([eventId, userId])
+}
+
+/// One judging round: criteria, judges, the teams in it, and their scores.
+model JudgingRound {
+  id               String        @id @default(cuid())
+  orgId            String
+  eventId          String
+  subEventId       String?
+  name             String
+  position         Int           @default(0)
+  status           JudgingStatus @default(DRAFT)
+  /// [{ id, label, maxScore, weight }]; validated by criteriaSchema.
+  criteria         Json          @default("[]")
+  resultsPublished Boolean       @default(false)
+  showComments     Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  event   Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  judges  JudgingRoundJudge[]
+  entries RoundEntry[]
+  scores  Score[]
+
+  @@index([eventId, position])
+}
+
+model JudgingRoundJudge {
+  id      String @id @default(cuid())
+  roundId String
+  userId  String
+
+  round JudgingRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, userId])
+  @@index([userId])
+}
+
+model RoundEntry {
+  id      String @id @default(cuid())
+  roundId String
+  teamId  String
+
+  round JudgingRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  team  Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, teamId])
+}
+
+model Score {
+  id        String   @id @default(cuid())
+  roundId   String
+  teamId    String
+  judgeId   String
+  /// { [criterionId]: number }
+  values    Json
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  round JudgingRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  team  Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  judge User         @relation(fields: [judgeId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, teamId, judgeId])
+}
+
+/// A time slot volunteers work, with a capacity. Volunteers pick shifts from their portal; organizers can also assign.
+model Shift {
+  id          String   @id @default(cuid())
+  orgId       String
+  eventId     String
+  title       String
+  description String?
+  location    String?
+  startsAt    DateTime
+  endsAt      DateTime
+  capacity    Int      @default(1)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event   Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  signups ShiftSignup[]
+
+  @@index([eventId, startsAt])
+}
+
+model ShiftSignup {
+  id        String   @id @default(cuid())
+  shiftId   String
+  userId    String
+  /// NULL = the volunteer picked it themselves; otherwise the organizer who assigned them.
+  addedById String?
+  createdAt DateTime @default(now())
+
+  shift Shift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shiftId, userId])
+  @@index([userId])
 }
 
 model Task {

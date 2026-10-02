@@ -12,6 +12,7 @@ import { PERMISSIONS } from '@/config/permissions';
 import { staffUploader } from '@/features/forms/upload';
 import { ORG_TYPES, useUpdateOrganization, type OrgType } from '@/features/organizations/organizations.api';
 import { useOrg } from '@/hooks/useOrg';
+import { ThemeEditor } from '@/features/theme/ThemeEditor';
 
 const selectClass = 'h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -93,6 +94,12 @@ export function OrgSettingsPage() {
         Your organization is listed in the public directory once at least one of its events is published with its public page on.{' '}
         <Link to={`/organizations/${org.slug}`} target="_blank" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">View public page <ExternalLink className="size-3.5" /></Link>
       </p>
+
+      <section className="mt-8 rounded-xl border bg-card p-6 shadow-sm">
+        <h2 className="text-lg font-semibold">Appearance</h2>
+        <p className="mt-0.5 mb-5 text-sm text-muted-foreground">Colours, fonts and light or dark mode for {org.name}'s workspace. Its event pages start from this look too (each event can still change its own).</p>
+        <ThemeEditor scope="org" orgId={org.id} />
+      </section>
     </div>
   );
 }

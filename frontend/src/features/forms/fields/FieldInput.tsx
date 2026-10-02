@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { fromLocalInput, toLocalInput } from '@/utils/format';
 import type { FormField } from '../engine/form-definition';
+import { formatCalculated } from '../engine/form-engine';
 import type { UploadFn } from '../upload';
 import { SignaturePad } from './SignaturePad';
 
@@ -187,6 +188,13 @@ export function FieldInput(props: FieldInputProps) {
       );
       break;
     }
+    case 'calculated':
+      control = (
+        <output id={id} aria-live="polite" className="flex h-11 items-center rounded-lg border bg-muted/50 px-3 font-heading text-xl font-semibold tabular-nums">
+          {formatCalculated(field, value)}
+        </output>
+      );
+      break;
     case 'signature':
       control = <SignaturePad value={typeof value === 'string' ? value : undefined} onChange={onChange} disabled={disabled} />;
       break;

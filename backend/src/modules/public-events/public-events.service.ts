@@ -9,7 +9,9 @@ import { resolveFeatureFlags } from '../feature-flags/feature-flags.service';
 import { formDefinitionSchema, type FormDefinition } from '../forms/form-definition';
 import { createSubmission, PUBLIC_REF_PATTERN } from '../submissions/submissions.service';
 import { resolveTheme } from '../themes/themes.service';
-import { effectiveSections, readPublicConfig, type PublicConfig } from './public-config';
+import { STATUS_LABEL } from '../portal/portal.service';
+import { readSharing, openState } from '../forms/form-sharing';
+import { effectiveSections, readPublicConfig, resolveOrder, type PublicConfig } from './public-config';
 
 /** Events in these statuses have a public page. Draft and archived events don't exist as far as the public is concerned. */
 const PUBLIC_STATUSES = ['PUBLISHED', 'LIVE', 'COMPLETED'] as const;
@@ -145,10 +147,22 @@ export async function buildPublicEvent(event: Event & { org: { name: string; log
         select: { id: true },
       }))
     : false;
+  // Shareable forms that are currently open: listed on the page, opened at /f/:code.
+  const sharedForms = flags.forms_enabled
+    ? (await Promise.all(
+        (await prisma.form.findMany({
+          where: { eventId: event.id, status: 'PUBLISHED', purpose: 'GENERAL', publicCode: { not: null } },
+          select: { id: true, name: true, description: true, publicCode: true, publicSettings: true }, orderBy: { createdAt: 'asc' },
+        })).map(async (f) => {
+          const sharing = readSharing(f.publicSettings);
+          return sharing.enabled && (await openState(f.id, sharing)).open ? { name: f.name, description: f.description, code: f.publicCode! } : null;
+        }),
+      )).filter((f): f is { name: string; description: string | null; code: string } => f !== null)
+    : [];
   const sections = effectiveSections(config, {
     hasSponsors: (config.sponsors?.length ?? 0) > 0, hasFaqs: (config.faqs?.length ?? 0) > 0, hasContact,
     hasSpeakers: speakers.length > 0, hasSchedule: schedule.length > 0, hasSubEvents: structure.length > 0,
-    hasFeedbackForm: feedbackFormExists,
+    hasFeedbackForm: feedbackFormExists, hasForms: sharedForms.length > 0,
   });
 
   const registration = sections.registration ? await registrationFor(event, config, flags) : null;
@@ -163,6 +177,8 @@ export async function buildPublicEvent(event: Event & { org: { name: string; log
       status: event.status, organizer: { name: event.org.name, logoUrl: event.org.logoUrl },
     },
     theme, sections,
+    layout: config.layout ?? 'top',
+    order: resolveOrder(config.order),
     hero: config.hero ?? {},
     venue: config.venue ?? {},
     contact,
@@ -172,6 +188,7 @@ export async function buildPublicEvent(event: Event & { org: { name: string; log
     schedule, speakers, structure,
     registration: registration && { ...registration.state, closesAt: registration.closesAt, note: registration.note, spotsLeft: registration.spotsLeft },
     feedback: feedback && { ...feedback.state, note: feedback.note },
+    forms: sections.forms ? sharedForms : [],
     preview: opts.preview,
   };
 }
@@ -251,9 +268,7 @@ export async function submitFeedbackPublic(slug: string, body: { data: Record<st
   return { status: 'received' as const, honeypot: false };
 }
 
-const STATUS_LABEL: Record<SubmissionStatus, 'received' | 'in_review' | 'approved' | 'not_approved' | 'closed'> = {
-  DRAFT: 'received', SUBMITTED: 'received', UNDER_REVIEW: 'in_review', APPROVED: 'approved', REJECTED: 'not_approved', ARCHIVED: 'closed',
-};
+
 
 /** Status only. Never returns the registrant's answers, name or email. */
 export async function registrationStatus(ref: string) {

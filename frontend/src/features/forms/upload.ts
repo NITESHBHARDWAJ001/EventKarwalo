@@ -48,3 +48,9 @@ export const publicUploader = (slug: string): UploadFn => async (file) => {
   checkFile(file);
   return sendToCloudinary(await api<SignResponse>(`/public/events/${slug}/uploads/sign`, { method: 'POST', skipRefresh: true }), file);
 };
+
+/** For people filling in a shared form (/f/:code): works only while the form is open and has an upload question. */
+export const sharedFormUploader = (code: string): UploadFn => async (file) => {
+  checkFile(file);
+  return sendToCloudinary(await api<SignResponse>(`/public/forms/${code}/uploads/sign`, { method: 'POST', skipRefresh: true }), file);
+};

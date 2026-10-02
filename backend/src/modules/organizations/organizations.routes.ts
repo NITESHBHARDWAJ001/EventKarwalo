@@ -6,7 +6,8 @@ import { prisma } from '../../database/prisma';
 import { PERMISSIONS as P } from '../permissions/permission-keys';
 import { getEffectiveGrants } from '../rbac/rbac.service';
 import { resolveFeatureFlags } from '../feature-flags/feature-flags.service';
-import { resolveTheme } from '../themes/themes.service';
+import { readThemeOverride, resetThemeOverride, resolveTheme, saveThemeOverride } from '../themes/themes.service';
+import { audit } from '../audit/audit.service';
 import * as roles from '../rbac/roles.service';
 import rateLimit from 'express-rate-limit';
 import * as orgs from './organizations.service';
@@ -209,3 +210,28 @@ organizationsRouter.get(
     });
   }),
 );
+
+// Organization branding for the workspace (and the default for its events): controlled tokens only, never CSS.
+const orgTheme = async (orgId: string) => ({
+  override: await readThemeOverride({ level: 'ORGANIZATION', ownerId: orgId }),
+  inherited: await resolveTheme({}),
+  theme: await resolveTheme({ orgId }),
+});
+
+organizationsRouter.get('/:orgId/theme', authenticate, requirePermission(P.ORGANIZATION_UPDATE), handler(async (req, res) => {
+  res.json(await orgTheme(req.params.orgId as string));
+}));
+
+organizationsRouter.put('/:orgId/theme', authenticate, requirePermission(P.ORGANIZATION_UPDATE), handler(async (req, res) => {
+  const orgId = req.params.orgId as string;
+  const tokens = await saveThemeOverride({ level: 'ORGANIZATION', ownerId: orgId }, req.body);
+  await audit({ actorId: req.user!.id, orgId, action: 'organization.theme_updated', entity: 'organization', entityId: orgId, metadata: { keys: Object.keys(tokens) } });
+  res.json(await orgTheme(orgId));
+}));
+
+organizationsRouter.delete('/:orgId/theme', authenticate, requirePermission(P.ORGANIZATION_UPDATE), handler(async (req, res) => {
+  const orgId = req.params.orgId as string;
+  await resetThemeOverride({ level: 'ORGANIZATION', ownerId: orgId });
+  await audit({ actorId: req.user!.id, orgId, action: 'organization.theme_reset', entity: 'organization', entityId: orgId });
+  res.json(await orgTheme(orgId));
+}));

@@ -17,7 +17,7 @@ import { FormRenderer } from './FormRenderer';
 import { staffUploader } from './upload';
 import { PassPanel } from '@/features/qr/PassPanel';
 import {
-  downloadCsv, exportUrl, useAddSubmission, useForm, useForms, useSetSubmissionStatus, useSubmissions,
+  downloadCsv, exportUrl, useAddSubmission, useForm, useForms, useSetSubmissionStatus, useSetParticipantType, useSubmissions,
   type Submission, type SubmissionStatus,
 } from './forms.api';
 
@@ -45,6 +45,7 @@ export function ResponsesPage() {
   const form = useForm(org.id, eventId, formId ?? '');
 
   const [status, setStatus] = useState<SubmissionStatus | undefined>();
+  const [ptype, setPtype] = useState<NonNullable<Submission['participantType']> | ''>('');
   const [search, setSearch] = useState('');
   const q = useDebounce(search.trim(), 300);
   const [page, setPage] = useState(1);
@@ -52,8 +53,9 @@ export function ResponsesPage() {
   const [adding, setAdding] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const subs = useSubmissions(org.id, eventId, formId, { status, q: q || undefined, page });
+  const subs = useSubmissions(org.id, eventId, formId, { status, participantType: ptype || undefined, q: q || undefined, page });
   const setSubStatus = useSetSubmissionStatus(org.id, eventId, formId ?? '');
+  const setType = useSetParticipantType(org.id, eventId, formId ?? '');
 
   const definition = form.data?.publishedDefinition ?? form.data?.definition;
   const questions = useMemo(() => (definition?.fields ?? []).filter((f) => !isLayoutType(f.type) && !['password', 'signature'].includes(f.type)), [definition]);
@@ -111,6 +113,10 @@ export function ResponsesPage() {
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Search responses" className="pl-8" placeholder="Search responses" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
+        <select aria-label="Filter by who they are" value={ptype} onChange={(e) => { setPtype(e.target.value as typeof ptype); setPage(1); }} className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm">
+          <option value="">Everyone</option>
+          {(['ATTENDEE', 'VOLUNTEER', 'PERFORMER', 'SPEAKER', 'JUDGE'] as const).map((t) => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}s</option>)}
+        </select>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
           {FILTERS.map((f) => (
             <button key={f.label} aria-pressed={status === f.value} onClick={() => { setStatus(f.value); setPage(1); }}
@@ -126,8 +132,8 @@ export function ResponsesPage() {
         {subs.isError && <ErrorState message={subs.error.message} onRetry={() => void subs.refetch()} />}
         {subs.data && subs.data.total === 0 && (
           <div className="rounded-xl border bg-card shadow-sm">
-            <EmptyState title={q || status ? 'No matching responses' : 'No responses yet'}>
-              {q || status ? 'Try a different search or filter.' : 'Once people register or submit this form, their responses will appear here.'}
+            <EmptyState title={q || status || ptype ? 'No matching responses' : 'No responses yet'}>
+              {q || status || ptype ? 'Try a different search or filter.' : 'Once people register or submit this form, their responses will appear here.'}
             </EmptyState>
           </div>
         )}
@@ -138,6 +144,7 @@ export function ResponsesPage() {
                 <tr className="border-b text-left text-xs tracking-wide text-muted-foreground uppercase">
                   <th className="px-4 py-3 font-medium">Submitted</th>
                   {columns.map((c) => <th key={c.id} className="px-4 py-3 font-medium">{c.label}</th>)}
+                  <th className="px-4 py-3 font-medium">Joining as</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                 </tr>
               </thead>
@@ -146,6 +153,7 @@ export function ResponsesPage() {
                   <tr key={s.id} tabIndex={0} onClick={() => setOpen(s)} onKeyDown={(e) => e.key === 'Enter' && setOpen(s)} className="cursor-pointer hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none">
                     <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{formatDateTime(s.submittedAt)}</td>
                     {columns.map((c) => <td key={c.id} className="max-w-56 truncate px-4 py-3">{answerText(c, s.data[c.key]) || <span className="text-muted-foreground">—</span>}</td>)}
+                    <td className="px-4 py-3 text-muted-foreground">{s.participantType ? s.participantType.charAt(0) + s.participantType.slice(1).toLowerCase() : 'Attendee'}</td>
                     <td className="px-4 py-3"><StatusPill status={s.status} /></td>
                   </tr>
                 ))}
@@ -184,6 +192,19 @@ export function ResponsesPage() {
                   </div>
                 ))}
               </dl>
+              {form.data?.purpose === 'REGISTRATION' && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+                  <div className="min-w-0">
+                    <label htmlFor="ptype" className="text-sm font-medium">Joining as</label>
+                    <p className="text-xs text-muted-foreground">Decides which updates and cards this person sees in their portal.</p>
+                  </div>
+                  <select id="ptype" disabled={!canEdit || setType.isPending} value={open.participantType ?? 'ATTENDEE'}
+                    onChange={(e) => setType.mutate({ id: open.id, participantType: e.target.value as NonNullable<Submission['participantType']> }, { onSuccess: () => setOpen({ ...open, participantType: e.target.value as NonNullable<Submission['participantType']> }) })}
+                    className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm">
+                    {(['ATTENDEE', 'VOLUNTEER', 'PERFORMER', 'SPEAKER', 'JUDGE'] as const).map((t) => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}
+                  </select>
+                </div>
+              )}
               <PassPanel eventId={eventId} subjectType="SUBMISSION" subjectId={open.id} eligible={open.status === 'APPROVED'} hint="A pass is issued when the registration is approved." />
               {setSubStatus.isError && <p role="alert" className="text-sm text-destructive">{setSubStatus.error instanceof ApiError ? setSubStatus.error.message : 'Could not update status.'}</p>}
               <div className="flex flex-wrap gap-2 border-t pt-4">

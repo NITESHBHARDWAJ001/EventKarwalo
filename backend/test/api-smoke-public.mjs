@@ -155,6 +155,23 @@ await call('PUT', `${base}/public-page/theme`, admin, { primary: '#2F5BEA', seco
 // polymorphic reference (not a real FK), so deleting the submission does NOT cascade to it — remove it first
 // or it's left behind as an orphan pointing at a deleted submission.
 const testSubs = await prisma.$queryRaw`SELECT id FROM "FormSubmission" WHERE data ->> 'email' LIKE ${'smoke+%' + stamp + '%@example.test'} OR data ->> 'email' = ${`smoke+${stamp}@example.test`}`;
+// ------------------------------------------------------------------ layout / order / hero style
+const baseCfg = (await call('GET', `${base}/public-page`, admin)).json.config;
+const { layout: _l, order: _o, ...plain } = baseCfg;
+plain.hero = { ...(plain.hero ?? {}) }; delete plain.hero.style;
+await put(plain);
+let pub = (await call('GET', `/public/events/${SLUG}`)).json;
+ok(pub.layout === 'top' && pub.order.length === 12 && pub.order[0] === 'about', 'a page with no layout/order keeps the top bar and the default order');
+r = await put({ ...plain, layout: 'sidebar', order: ['faqs', 'contact', 'about'], hero: { ...plain.hero, style: 'centered' } });
+ok(r.status === 200, 'organizer can save layout, order and headline style');
+pub = (await call('GET', `/public/events/${SLUG}`)).json;
+ok(pub.layout === 'sidebar' && pub.hero.style === 'centered', 'public page reports the chosen layout and headline style');
+ok(pub.order.slice(0, 3).join() === 'faqs,contact,about' && new Set(pub.order).size === 12, 'listed sections come first, the rest follow, none lost or repeated');
+ok((await put({ ...plain, layout: 'grid' })).status === 400, 'unknown layout is rejected');
+ok((await put({ ...plain, order: ['about', 'about'] })).status === 400, 'duplicate section in order is rejected');
+ok((await put({ ...plain, order: ['nope'] })).status === 400, 'unknown section in order is rejected');
+await put(plain); // back to the original look
+
 // ------------------------------------------------------------------ public directory
 let dir = await call('GET', '/public/events?when=all', null);
 ok(dir.status === 200 && dir.json.events.some((e) => e.slug === SLUG), 'the public directory lists the published event', dir.text.slice(0, 120));

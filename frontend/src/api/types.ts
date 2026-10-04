@@ -23,6 +23,8 @@ export interface MeResponse {
   user: User;
   isSuperAdmin: boolean;
   organizations: OrganizationSummary[];
+  /** The person's vendor profile, if they have one. */
+  vendor: { id: string; slug: string; businessName: string; status: 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'BLOCKED'; logoUrl: string | null } | null;
 }
 
 export interface AuthResponse {

@@ -51,6 +51,17 @@ model User {
   teamMemberships TeamMember[]
   judgingRoles    JudgingRoundJudge[]
   scoresGiven     Score[]
+  vendorProfile   VendorProfile?
+  conversations   Conversation[]
+  messagesSent    Message[]
+  contactFlags    ContactFlag[]
+  requirements    ServiceRequirement[]
+  strikes         MarketplaceStrike[]
+  bookingsMade    Booking[]
+  reviewsWritten  Review[]
+  notifications   Notification[]
+  /// Whether to also email the notifications that matter. In-app notifications are always kept.
+  emailNotifications Boolean @default(true)
 }
 
 model Organization {
@@ -759,4 +770,436 @@ model Certificate {
 
   @@unique([templateId, subjectType, subjectId])
   @@index([eventId])
+}
+
+// ------------------------------------------------------------------ Marketplace: vendors
+
+enum VendorStatus {
+  /// Created by the vendor, waiting for a platform admin. Not public.
+  PENDING
+  ACTIVE
+  /// Hidden by the platform for now (e.g. incomplete profile). Can be reactivated.
+  SUSPENDED
+  /// Removed for breaking platform rules (e.g. taking payments or contact details off-platform).
+  BLOCKED
+}
+
+enum PriceUnit {
+  PER_EVENT
+  PER_HOUR
+  PER_DAY
+  PER_PERSON
+  PER_PLATE
+}
+
+/// What vendors offer (DJ, catering, photography...). Managed by the platform, never hard-coded.
+model ServiceCategory {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  /// A lucide icon name used by the frontend; unknown names fall back to a default.
+  icon      String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  vendors VendorCategory[]
+  requirements ServiceRequirement[]
+}
+
+/// A vendor is NOT an organization: it has an owner user and a public profile, no events or members.
+/// Contact details are deliberately absent: people reach a vendor through the platform.
+model VendorProfile {
+  id           String       @id @default(cuid())
+  ownerId      String       @unique
+  businessName String
+  slug         String       @unique
+  tagline      String?
+  about        String?
+  logoUrl      String?
+  coverUrl     String?
+  city         String?
+  state        String?
+  /// Where the vendor is based (6 digits).
+  basePinCode  String?
+  yearsExperience Int?
+  teamSize        Int?
+  languages    String[]     @default([])
+  /// Indicative rates shown on the profile. Real prices come from packages, quotes or bids.
+  priceFrom    Int?
+  priceTo      Int?
+  priceUnit    PriceUnit    @default(PER_EVENT)
+  status       VendorStatus @default(PENDING)
+  /// Set by the platform after checking the vendor.
+  verified     Boolean      @default(false)
+  /// Why a vendor was suspended or blocked. Shown to the vendor, not the public.
+  statusNote   String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  owner      User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  categories VendorCategory[]
+  portfolio  VendorPortfolioItem[]
+  packages   VendorPackage[]
+  areas      VendorServiceArea[]
+  conversations Conversation[]
+  contactFlags  ContactFlag[]
+  bids          Bid[]
+  bookings      Booking[]
+  reviews       Review[]
+  /// Average of the visible reviews (null until there is one) and how many there are. Kept up to date when reviews change.
+  ratingAvg     Float?
+  ratingCount   Int       @default(0)
+  /// Overrides the platform's default commission for this vendor (basis points: 1000 = 10%).
+  commissionBps Int?
+
+  @@index([status])
+  @@index([city])
+}
+
+model VendorCategory {
+  vendorId   String
+  categoryId String
+  vendor     VendorProfile   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  category   ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([vendorId, categoryId])
+  @@index([categoryId])
+}
+
+model VendorPortfolioItem {
+  id        String   @id @default(cuid())
+  vendorId  String
+  imageUrl  String
+  caption   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, sortOrder])
+}
+
+/// A fixed-price offer a customer can book directly ("direct contact" model).
+model VendorPackage {
+  id          String    @id @default(cuid())
+  vendorId    String
+  name        String
+  description String?
+  price       Int
+  unit        PriceUnit @default(PER_EVENT)
+  includes    String[]  @default([])
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, sortOrder])
+}
+
+/// Where a vendor works. A 6-digit value is one pin code; a 3-digit value covers every pin code starting with it
+/// (an Indian postal district), so a vendor does not have to list hundreds of codes.
+model VendorServiceArea {
+  id       String @id @default(cuid())
+  vendorId String
+  pinCode  String
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, pinCode])
+  @@index([pinCode])
+}
+
+// ------------------------------------------------------------------ Marketplace: chat
+
+/// One thread per (customer, vendor). All talk between them happens here, on the platform.
+model Conversation {
+  id             String    @id @default(cuid())
+  vendorId       String
+  customerId     String
+  createdAt      DateTime  @default(now())
+  lastMessageAt  DateTime  @default(now())
+  customerReadAt DateTime?
+  vendorReadAt   DateTime?
+
+  vendor   VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  customer User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([vendorId, customerId])
+  @@index([customerId, lastMessageAt])
+  @@index([vendorId, lastMessageAt])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+/// A message that was refused because it tried to share contact details. Feeds the admin's moderation view.
+model ContactFlag {
+  id        String   @id @default(cuid())
+  userId    String
+  vendorId  String?
+  kind      String
+  excerpt   String
+  createdAt DateTime @default(now())
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vendor VendorProfile? @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([vendorId, createdAt])
+}
+
+// ------------------------------------------------------------------ Marketplace: requirements and bids
+
+enum RequirementStatus {
+  /// Taking bids (until biddingEndsAt) and waiting for the poster to choose.
+  OPEN
+  /// The poster accepted a bid.
+  AWARDED
+  /// The poster cancelled it.
+  CLOSED
+  /// Nobody was chosen in time.
+  EXPIRED
+}
+
+enum BidStatus {
+  ACTIVE
+  WITHDRAWN
+  ACCEPTED
+  REJECTED
+}
+
+/// "I need a DJ in 560001 on 12 Nov": shown only to active vendors of that service who serve that pin code.
+model ServiceRequirement {
+  id            String            @id @default(cuid())
+  posterId      String
+  categoryId    String
+  title         String
+  details       String?
+  eventDate     DateTime
+  pinCode       String
+  city          String?
+  guestCount    Int?
+  budgetMin     Int?
+  budgetMax     Int?
+  /// Vendors can place and revise bids until this time.
+  biddingEndsAt DateTime
+  /// Set once the poster has been reminded that bidding closed and they should choose.
+  closedNotifiedAt DateTime?
+  status        RequirementStatus @default(OPEN)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  poster   User            @relation(fields: [posterId], references: [id], onDelete: Cascade)
+  category ServiceCategory @relation(fields: [categoryId], references: [id])
+  bids     Bid[]
+
+  @@index([status, categoryId, pinCode])
+  @@index([posterId, createdAt])
+}
+
+model Bid {
+  id            String    @id @default(cuid())
+  requirementId String
+  vendorId      String
+  amount        Int
+  note          String?
+  status        BidStatus @default(ACTIVE)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  requirement ServiceRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  vendor      VendorProfile      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  revisions   BidRevision[]
+
+  @@unique([requirementId, vendorId])
+  @@index([vendorId, status])
+}
+
+/// Every price a vendor has put on a bid, oldest first (the first row is the original bid).
+model BidRevision {
+  id        String   @id @default(cuid())
+  bidId     String
+  amount    Int
+  note      String?
+  createdAt DateTime @default(now())
+
+  bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
+
+  @@index([bidId, createdAt])
+}
+
+/// A mark against someone who broke a marketplace rule (e.g. asked for bids and then ignored them). Enough strikes pause posting.
+model MarketplaceStrike {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  refId     String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ------------------------------------------------------------------ Marketplace: bookings and money
+
+enum BookingStatus {
+  /// A vendor's offer waiting for the customer.
+  OFFERED
+  /// Agreed; waiting for the customer to pay on the platform.
+  AWAITING_PAYMENT
+  /// Paid; the platform holds the money until the work is done.
+  PAID
+  COMPLETED
+  CANCELLED
+  /// Someone raised a problem on a paid booking; an admin decides.
+  DISPUTED
+}
+
+enum PaymentStatus {
+  SUCCEEDED
+  REFUNDED
+  FAILED
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+}
+
+/// An agreed job between a customer and a vendor. The price and commission are frozen here when it is agreed.
+model Booking {
+  id               String        @id @default(cuid())
+  customerId       String
+  vendorId         String
+  /// Set when it came from an accepted bid.
+  requirementId    String?       @unique
+  title            String
+  description      String?
+  /// Whole rupees.
+  amount           Int
+  eventDate        DateTime
+  status           BookingStatus
+  /// Commission frozen at the moment the price was agreed (basis points, amount in rupees).
+  commissionBps    Int           @default(0)
+  commissionAmount Int           @default(0)
+  vendorAmount     Int           @default(0)
+  /// Offers lapse after a week; unpaid bookings after two days (once payments are open).
+  expiresAt        DateTime?
+  /// Set once the customer has been reminded that payment is due soon.
+  reminderSentAt   DateTime?
+  cancelledBy      String?
+  cancelReason     String?
+  disputeReason    String?
+  disputedBy       String?
+  completedAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  customer User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vendor   VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  payments Payment[]
+  payout   Payout?
+  review   Review?
+
+  @@index([customerId, status])
+  @@index([vendorId, status])
+  @@index([status, expiresAt])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  bookingId   String
+  amount      Int
+  /// "test" until a real gateway is connected.
+  provider    String
+  providerRef String
+  status      PaymentStatus
+  createdAt   DateTime      @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+}
+
+/// What the platform owes a vendor once a booking is completed (amount minus commission). The admin records when it is paid out.
+model Payout {
+  id        String       @id @default(cuid())
+  bookingId String       @unique
+  vendorId  String
+  amount    Int
+  status    PayoutStatus @default(PENDING)
+  reference String?
+  paidAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+/// Small platform-wide values an admin can change (e.g. the default commission).
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// ------------------------------------------------------------------ Marketplace: reviews
+
+/// One review per completed booking, written by the customer who paid. That is what makes a review trustworthy.
+model Review {
+  id             String    @id @default(cuid())
+  bookingId      String    @unique
+  vendorId       String
+  customerId     String
+  rating         Int
+  comment        String?
+  vendorReply    String?
+  vendorRepliedAt DateTime?
+  /// Hidden by a platform admin (e.g. abuse). Hidden reviews are not shown and do not count towards the rating.
+  hidden         Boolean   @default(false)
+  hiddenReason   String?
+  createdAt      DateTime  @default(now())
+
+  booking  Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  vendor   VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  customer User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, hidden, createdAt])
+}
+
+// ------------------------------------------------------------------ Notifications
+
+/// Something a person should know about. Always shown in the app; also emailed for the events that matter.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String?
+  /// App path to open, e.g. /vendor/leads/abc.
+  url       String?
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([userId, type, createdAt])
 }

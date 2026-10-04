@@ -121,6 +121,20 @@ Per module (`forms_enabled`, `public_page_enabled`, ...), resolved platform → 
 - Next: clone shifts/portal settings/teams with an event, shift/check-in link, team project details, public leaderboard, winners' certificates,
   email verification (needs email).
 
+### Vendor marketplace (added 2026-10-02, phase 1)
+- A vendor is a `VendorProfile` owned by a user (NOT an organization). Whole module is behind platform flag `marketplace_enabled` (default off;
+  super admin toggles it in the **Marketplace** admin page). New profiles are PENDING until approved. No contact details are stored or allowed:
+  `modules/vendors/contact-guard.ts` rejects phones/emails/links/handles in all profile text (reuse it for chat). Service areas are 6-digit pin codes
+  or 3-digit prefixes. Migration `20261002100000_vendors`, docs `docs/vendors.md`, demo seed `npm run prisma:seed:vendors`, smoke test `api-smoke-vendors.mjs`.
+- Owner decisions still open: payment provider (Razorpay Route suggested).
+- Phase 2 (2026-10-03): chat (`modules/chat`, `features/chat`, migration `20261003100000_chat`, polling, contact guard refuses contact/payment details and logs `ContactFlag`).
+- Phase 3 (2026-10-04): requirements + bidding (`modules/requirements`, `features/requests`, `dashboard/LeadPages`, migration `20261004100000_requirements_bids`). Defaults chosen by Claude, change if the owner disagrees: anyone signed in can post; vendors see only bid count + price range; poster has a 3-day grace after the deadline, then EXPIRED + strike if bids were ignored; 3 strikes/90 days pause posting 14 days.
+- Phase 4 (2026-10-05): bookings + money (`modules/bookings`, `features/bookings`, `admin/MoneyAdmin`, migration `20261005100000_bookings`). **No real gateway yet**: the `test` payment provider only (PAYMENT_PROVIDER, off in production); real Razorpay/Stripe is still the owner's decision. Commission default 10% frozen per booking; escrow-style hold, payouts recorded by admin by hand; strikes + auto-suspend for vendor cancellations.
+- Phase 5 (2026-10-06): reviews (`modules/reviews`, `features/reviews`, migration `20261006100000_reviews`): completed-booking-only, one per booking, vendor reply once, admin hide/restore, cached rating on the vendor.
+- Phase 6 (2026-10-07): notifications (`modules/notifications`, `features/notifications`, migration `20261007100000_notifications`): in-app inbox + bell, email behind a provider interface (log in dev, resend written but untried, none in production), per-user email opt-out, throttled chat messages, "bidding closed" reminder. Earlier note that email was out of scope is superseded for the marketplace.
+- Phase 7 (2026-10-08): admin analytics (`modules/marketplace/analytics.service.ts`, `admin/AnalyticsAdmin.tsx`): KPIs, request-to-paid funnel, daily trends, supply/demand by service, uncovered pin-code areas, top vendors, leak watchlist. The Marketplace admin page is now tabbed.
+- Next phases:, admin analytics, notifications.
+
 ### Other shipped features
 QR passes + event-day check-in + offline scanning/sync (Dexie), live dashboard, tasks/schedule/announcements, certificates
 (client-rendered, publicly verifiable at `/verify/:code`), feedback, analytics, event cloning, sign-up → create org →

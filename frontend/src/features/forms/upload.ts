@@ -54,3 +54,9 @@ export const sharedFormUploader = (code: string): UploadFn => async (file) => {
   checkFile(file);
   return sendToCloudinary(await api<SignResponse>(`/public/forms/${code}/uploads/sign`, { method: 'POST', skipRefresh: true }), file);
 };
+
+/** For any signed-in feature with its own signing endpoint (e.g. a vendor's profile photos). */
+export async function uploadViaSigner(signPath: string, file: File): Promise<string> {
+  checkFile(file);
+  return sendToCloudinary(await api<SignResponse>(signPath, { method: 'POST' }), file);
+}

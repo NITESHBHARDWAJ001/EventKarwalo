@@ -7,6 +7,8 @@ import { signUpload } from '../uploads/cloudinary-sign';
 import * as portal from '../portal/portal.service';
 import * as svc from './public-events.service';
 import * as pforms from './public-forms.service';
+import * as vendors from '../vendors/public-vendors.service';
+import * as reviews from '../reviews/reviews.service';
 
 /**
  * UNAUTHENTICATED. Mounted at /api/v1/public. Everything here is rate-limited and returns
@@ -35,6 +37,35 @@ publicRouter.get('/organizations', readLimiter, handler(async (req, res) => {
 publicRouter.get('/organizations/:slug', readLimiter, handler(async (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=30');
   res.json(await svc.getPublicOrganization(req.params.slug as string));
+}));
+
+// The vendor marketplace. All of it 404s while marketplace_enabled is off.
+publicRouter.get('/marketplace', readLimiter, handler(async (_req, res) => {
+  // An on/off switch the admin flips by hand: never serve it stale from a cache.
+  res.setHeader('Cache-Control', 'no-cache');
+  res.json(await vendors.marketplaceStatus());
+}));
+
+publicRouter.get('/vendor-categories', readLimiter, handler(async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json(await vendors.listCategories());
+}));
+
+publicRouter.get('/vendors', readLimiter, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  res.json(await vendors.listVendors(vendors.vendorQuerySchema.parse(req.query)));
+}));
+
+publicRouter.get('/vendors/:slug', readLimiter, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  const pin = z.string().regex(/^\d{6}$/).optional().parse(req.query.pin);
+  res.json(await vendors.getVendor(req.params.slug as string, pin));
+}));
+
+publicRouter.get('/vendors/:slug/reviews', readLimiter, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  const page = z.coerce.number().int().min(1).max(500).default(1).parse(req.query.page);
+  res.json(await reviews.listPublic(req.params.slug as string, page));
 }));
 
 publicRouter.get('/events/:slug', readLimiter, handler(async (req, res) => {

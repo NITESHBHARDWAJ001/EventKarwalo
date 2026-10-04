@@ -80,7 +80,7 @@ export function LoginPage() {
           </form>
 
           <p className="mt-6 text-sm text-muted-foreground">
-            New here? <Link to="/register" className="font-medium text-primary hover:underline">Create an account</Link>
+            New here? <Link to="/register" state={(location.state as { from?: string } | null)?.from ? { from: (location.state as { from: string }).from } : undefined} className="font-medium text-primary hover:underline">Create an account</Link>
           </p>
 
           {import.meta.env.DEV && (

@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { CreateOrgDialog } from '@/features/organizations/CreateOrgDialog';
 import { useParticipations } from '@/features/portal/portal.api';
+import { useMarketplaceEnabled } from '@/features/vendors/vendors.api';
 import { useSession } from '@/stores/session.store';
 
 export function SelectOrgPage() {
@@ -22,6 +23,10 @@ export function SelectOrgPage() {
   // Skip the picker when there's nothing to pick — but only on first landing, not when switching.
   const switching = (useLocation().state as { switching?: boolean } | null)?.switching;
   const mine = useParticipations();
+  const vendor = me.vendor ?? null;
+  const vendorsOn = useMarketplaceEnabled().data === true;
+  // A vendor with no organization lands on their dashboard, not an empty workspace picker.
+  if (orgs.length === 0 && vendor && vendorsOn && !switching) return <Navigate to="/vendor" replace />;
   if (orgs.length === 0 && mine.data && mine.data.length > 0 && !switching) return <Navigate to="/me" replace />;
   if (orgs.length === 1 && !switching) {
     return <Navigate to={`/o/${orgs[0]!.slug}/dashboard`} replace />;
@@ -37,6 +42,7 @@ export function SelectOrgPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" render={<Link to="/me" />} nativeButton={false}>My events</Button>
+          {vendorsOn && <Button variant="outline" render={<Link to={vendor ? '/vendor' : '/vendors/join'} />} nativeButton={false}>{vendor ? 'Vendor dashboard' : 'Become a vendor'}</Button>}
           {orgs.length > 0 && <Button variant="outline" onClick={() => setCreating(true)}><Plus /> New</Button>}
         </div>
       </div>

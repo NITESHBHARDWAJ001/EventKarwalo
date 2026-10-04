@@ -59,7 +59,7 @@ export function HorizontalBars({ rows, unit = '' }: { rows: BarRow[]; unit?: str
 }
 
 /** Compact day-by-day columns for a short trend (registrations over the last ~30 days). One brand hue: magnitude only, no identity to encode. */
-export function TrendColumns({ data, color }: { data: { date: string; count: number }[]; color: string }) {
+export function TrendColumns({ data, color, label = 'Registrations', format }: { data: { date: string; count: number }[]; color: string; label?: string; format?: (n: number) => string }) {
   if (data.length === 0) return <p className="text-sm text-muted-foreground">No activity yet.</p>;
   const max = Math.max(1, ...data.map((d) => d.count));
   const W = 600, H = 120, gap = 3;
@@ -70,14 +70,14 @@ export function TrendColumns({ data, color }: { data: { date: string; count: num
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-28 w-full overflow-visible" role="img" aria-label={`Registrations from ${fmt.format(new Date(first.date))} to ${fmt.format(new Date(last.date))}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-28 w-full overflow-visible" role="img" aria-label={`${label} from ${fmt.format(new Date(first.date))} to ${fmt.format(new Date(last.date))}`}>
         <line x1={0} y1={H - 0.5} x2={W} y2={H - 0.5} stroke="var(--ek-border)" strokeWidth={1} />
         {data.map((d, i) => {
           const h = Math.max(2, (d.count / max) * (H - 8));
           const x = i * (bw + gap);
           return (
             <path key={d.date} d={roundedTopPath(x, H - h, bw, h, 3)} fill={color} opacity={i === data.length - 1 ? 1 : 0.75}>
-              <title>{`${fmt.format(new Date(d.date))}: ${d.count}`}</title>
+              <title>{`${fmt.format(new Date(d.date))}: ${format ? format(d.count) : d.count}`}</title>
             </path>
           );
         })}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiError } from '@/api/client';
@@ -15,7 +15,8 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<RegisterInput>({ resolver: zodResolver(registerSchema) });
 
-  if (status === 'authed') return <Navigate to="/select-org" replace />;
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  if (status === 'authed') return <Navigate to={from ?? '/select-org'} replace />;
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
@@ -68,7 +69,7 @@ export function RegisterPage() {
           </form>
 
           <p className="mt-6 text-sm text-muted-foreground">
-            Already have an account? <Link to="/login" className="font-medium text-primary hover:underline">Sign in</Link>
+            Already have an account? <Link to="/login" state={from ? { from } : undefined} className="font-medium text-primary hover:underline">Sign in</Link>
           </p>
         </div>
       </main>

@@ -12,6 +12,7 @@ import { useOrgContext } from '@/stores/org.store';
 import { applyTheme, DEFAULT_THEME } from '@/theme/theme-engine';
 import { cn } from '@/lib/utils';
 import { MobileTabBar } from './MobileTabBar';
+import { NotificationBell } from '@/features/notifications/NotificationViews';
 
 export function OrgLayout() {
   const { orgSlug } = useParams();
@@ -103,6 +104,7 @@ function Shell() {
             <span className="block truncate text-sm font-medium">{me.user.name}</span>
             <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
           </Link>
+          {me.isSuperAdmin && <NotificationBell allUrl="/notifications" className="[&>div]:bottom-full [&>div]:mb-2 [&>div]:mt-0 [&>div]:left-0 [&>div]:right-auto" />}
           <button onClick={() => void signOut()} className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Sign out">
             <LogOut className="size-4" />
           </button>

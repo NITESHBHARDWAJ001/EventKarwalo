@@ -11,6 +11,12 @@ import { uploadsRouter } from './modules/uploads/uploads.routes';
 import { publicRouter } from './modules/public-events/public-events.routes';
 import { platformRouter } from './modules/platform/platform.routes';
 import { meRouter } from './modules/portal/me.routes';
+import { vendorsRouter } from './modules/vendors/vendors.routes';
+import { chatRouter } from './modules/chat/chat.routes';
+import { requirementsRouter } from './modules/requirements/requirements.routes';
+import { bookingsRouter } from './modules/bookings/bookings.routes';
+import { reviewsRouter } from './modules/reviews/reviews.routes';
+import { notificationsRouter } from './modules/notifications/notifications.routes';
 
 export function createApp() {
   const app = express();
@@ -30,6 +36,12 @@ export function createApp() {
   v1.use('/organizations', organizationsRouter);
   v1.use('/platform', platformRouter);
   v1.use('/me', meRouter);
+  v1.use('/vendors', vendorsRouter);
+  v1.use('/conversations', chatRouter);
+  v1.use('/requirements', requirementsRouter);
+  v1.use('/bookings', bookingsRouter);
+  v1.use('/reviews', reviewsRouter);
+  v1.use('/notifications', notificationsRouter);
   app.use('/api/v1', v1);
 
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));

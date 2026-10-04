@@ -63,10 +63,12 @@ authRouter.get('/me', authenticate, handler(async (req, res) => {
     select: { id: true, name: true, slug: true, type: true, logoUrl: true, description: true, website: true, city: true },
     orderBy: { name: 'asc' },
   });
+  const vendor = await prisma.vendorProfile.findUnique({ where: { ownerId: userId }, select: { id: true, slug: true, businessName: true, status: true, logoUrl: true } });
   res.json({
     user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatarUrl },
     isSuperAdmin,
     organizations,
+    vendor,
   });
 }));
 

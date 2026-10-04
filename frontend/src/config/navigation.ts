@@ -1,4 +1,4 @@
-import { CalendarDays, History, LayoutDashboard, Settings, ShieldAlert, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { CalendarDays, History, LayoutDashboard, Settings, ShieldAlert, ShieldCheck, Store, Users, type LucideIcon } from 'lucide-react';
 import { PERMISSIONS, type PermissionKey } from './permissions';
 import type { FeatureFlagKey } from './feature-flags';
 
@@ -27,5 +27,6 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'roles', label: 'Roles & access', short: 'Roles', to: 'roles', icon: ShieldCheck, permission: PERMISSIONS.ROLE_VIEW },
   { id: 'activity', label: 'Activity', to: 'activity', icon: History, permission: PERMISSIONS.AUDIT_VIEW },
   { id: 'settings', label: 'Settings', to: 'settings', icon: Settings, permission: PERMISSIONS.ORGANIZATION_UPDATE },
+  { id: 'marketplace', label: 'Marketplace', to: 'marketplace', icon: Store, permission: PERMISSIONS.PLATFORM_MANAGE },
   { id: 'platform', label: 'Platform admin', short: 'Platform', to: 'platform', icon: ShieldAlert, permission: PERMISSIONS.PLATFORM_MANAGE },
 ];

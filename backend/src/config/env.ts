@@ -13,6 +13,14 @@ const schema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
+  /** 'test' charges nothing and marks bookings paid (development only); 'none' means payments are unavailable. Defaults to test in development, none in production. A real gateway adds its own value. */
+  /** 'log' prints emails to the server console (development), 'resend' sends through Resend (needs RESEND_API_KEY and EMAIL_FROM), 'none' sends nothing. Defaults to log in development, none in production. */
+  EMAIL_PROVIDER: z.enum(['log', 'resend', 'none']).optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  /** Public address of the web app, used for links in emails. Defaults to the first CORS origin. */
+  APP_URL: z.string().url().optional(),
+  PAYMENT_PROVIDER: z.enum(['test', 'none']).optional(),
 });
 
 const parsed = schema.safeParse(process.env);

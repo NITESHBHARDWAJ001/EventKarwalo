@@ -7,6 +7,7 @@ import { PERMISSIONS as P } from '../permissions/permission-keys';
 import { audit } from '../audit/audit.service';
 import { readThemeOverride, resetThemeOverride, resolveTheme, saveThemeOverride } from '../themes/themes.service';
 import * as roles from '../rbac/roles.service';
+import { marketplaceAdminRouter } from '../vendors/vendors.routes';
 import { createPermissionSchema, roleInputSchema, updateRoleSchema } from '../rbac/roles.schemas';
 
 /**
@@ -15,6 +16,7 @@ import { createPermissionSchema, roleInputSchema, updateRoleSchema } from '../rb
  */
 export const platformRouter = Router();
 platformRouter.use(authenticate);
+platformRouter.use('/marketplace', marketplaceAdminRouter);
 
 platformRouter.get('/permissions', requirePermission(P.PERMISSION_VIEW), handler(async (_req, res) => {
   res.json({ permissions: await roles.listPermissions() });

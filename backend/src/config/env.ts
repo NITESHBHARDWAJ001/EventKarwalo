@@ -20,6 +20,8 @@ const schema = z.object({
   EMAIL_FROM: z.string().optional(),
   /** Public address of the web app, used for links in emails. Defaults to the first CORS origin. */
   APP_URL: z.string().url().optional(),
+  /** Encrypts vendors' payout account details at rest. Set a long random value in production; without it a key derived from JWT_ACCESS_SECRET is used. */
+  PAYOUT_ENCRYPTION_KEY: z.string().min(32).optional(),
   PAYMENT_PROVIDER: z.enum(['test', 'none']).optional(),
 });
 

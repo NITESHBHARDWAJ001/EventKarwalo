@@ -3,6 +3,7 @@ import { api } from '@/api/client';
 import { withOfflineCache } from '@/utils/offline-cache';
 import type { ThemeConfig } from '@/theme/theme.schema';
 import type { FormDefinition } from '@/features/forms/engine/form-definition';
+import type { Align, BlockType, Spacing, Tone, Width } from './blocks/block-meta';
 
 export type SectionKey = 'about' | 'announcements' | 'schedule' | 'subEvents' | 'speakers' | 'venue' | 'registration' | 'forms' | 'feedback' | 'sponsors' | 'faqs' | 'contact';
 export type Kind = 'SUB_EVENT' | 'SESSION' | 'ACTIVITY' | 'ROUND';
@@ -15,6 +16,15 @@ export type PublicFeedback =
   | { available: true; form: { name: string; description: string | null; definition: FormDefinition }; note: string | null }
   | { available: false; reason: 'no_form'; note: string | null };
 
+/** One block of the page, as the server sends it: defaults filled in, empty and hidden ones already removed. */
+export interface PublicBlock {
+  id: string; type: BlockType; variant: string; anchor: string;
+  eyebrow: string | null; title: string | null; intro: string | null;
+  /** `auto` means the organizer never chose: the page alternates plain and soft backgrounds. */
+  style: { tone: Tone | 'auto'; spacing: Spacing; width: Width; align: Align };
+  data: unknown;
+}
+
 export interface PublicEvent {
   event: {
     name: string; slug: string; category: string | null; description: string | null;
@@ -25,7 +35,10 @@ export interface PublicEvent {
   sections: Record<SectionKey, boolean>;
   layout: 'top' | 'sidebar';
   order: SectionKey[];
-  hero: { headline?: string; subheadline?: string; ctaLabel?: string; style?: 'banner' | 'centered' };
+  blocks: PublicBlock[];
+  /** Only in staff previews: which event sections have anything to show. */
+  presence?: Record<'schedule' | 'speakers' | 'subEvents' | 'sponsors' | 'faqs' | 'contact' | 'forms' | 'feedback' | 'announcements', boolean>;
+  hero: { headline?: string; subheadline?: string; ctaLabel?: string; style?: 'banner' | 'centered' | 'split' | 'minimal' };
   venue: { mapUrl?: string; directions?: string };
   contact: { email?: string; phone?: string; website?: string; social?: Partial<Record<'instagram' | 'x' | 'linkedin' | 'youtube' | 'facebook', string>> };
   faqs: { question: string; answer: string }[];

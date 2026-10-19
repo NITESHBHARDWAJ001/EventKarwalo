@@ -60,6 +60,8 @@ model User {
   bookingsMade    Booking[]
   reviewsWritten  Review[]
   notifications   Notification[]
+  savedVendors    SavedVendor[]
+  reportsMade     Report[]
   /// Whether to also email the notifications that matter. In-app notifications are always kept.
   emailNotifications Boolean @default(true)
 }
@@ -847,6 +849,9 @@ model VendorProfile {
   bids          Bid[]
   bookings      Booking[]
   reviews       Review[]
+  unavailable   VendorUnavailableDate[]
+  payoutAccount VendorPayoutAccount?
+  savedBy       SavedVendor[]
   /// Average of the visible reviews (null until there is one) and how many there are. Kept up to date when reviews change.
   ratingAvg     Float?
   ratingCount   Int       @default(0)
@@ -999,6 +1004,8 @@ model ServiceRequirement {
   biddingEndsAt DateTime
   /// Set once the poster has been reminded that bidding closed and they should choose.
   closedNotifiedAt DateTime?
+  /// Set when the poster changes the details, budget or deadline after posting.
+  editedAt      DateTime?
   status        RequirementStatus @default(OPEN)
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
@@ -1202,4 +1209,85 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@index([userId, type, createdAt])
+}
+
+// ------------------------------------------------------------------ Marketplace: availability, payouts, saved vendors, reports
+
+/// A day the vendor cannot take a job. Customers can check a date on the profile; requests for that date skip the vendor.
+model VendorUnavailableDate {
+  id        String   @id @default(cuid())
+  vendorId  String
+  date      DateTime @db.Date
+  reason    String?
+  createdAt DateTime @default(now())
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, date])
+  @@index([date])
+}
+
+enum PayoutMethod {
+  UPI
+  BANK
+}
+
+/// Where the platform sends a vendor's money. The account details are encrypted at rest; only a short hint is ever shown back.
+model VendorPayoutAccount {
+  vendorId   String       @id
+  method     PayoutMethod
+  holderName String
+  /// AES-256-GCM, base64: the UPI id, or account number, IFSC and bank name.
+  payload    String
+  /// What the vendor may see again, e.g. "UPI ra***@okaxis" or "A/c ending 4321".
+  hint       String
+  updatedAt  DateTime     @updatedAt
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+}
+
+model SavedVendor {
+  userId    String
+  vendorId  String
+  createdAt DateTime @default(now())
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@id([userId, vendorId])
+  @@index([vendorId])
+}
+
+enum ReportTarget {
+  VENDOR
+  REQUIREMENT
+  REVIEW
+  CONVERSATION
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+/// Someone flagging a vendor, request, review or chat to the platform team.
+model Report {
+  id             String       @id @default(cuid())
+  reporterId     String
+  targetType     ReportTarget
+  targetId       String
+  /// OFF_PLATFORM | FAKE | ABUSIVE | SPAM | UNSAFE | OTHER
+  reason         String
+  details        String?
+  status         ReportStatus @default(OPEN)
+  resolvedById   String?
+  resolutionNote String?
+  createdAt      DateTime     @default(now())
+  resolvedAt     DateTime?
+
+  reporter User @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
 }

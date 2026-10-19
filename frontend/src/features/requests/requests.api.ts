@@ -14,11 +14,12 @@ export interface RequestListItem {
 
 export interface PosterBid {
   id: string; amount: number; note: string | null; status: BidStatus; updatedAt: string; revisions: number;
-  vendor: { businessName: string; slug: string; logoUrl: string | null; verified: boolean; city: string | null };
+  vendor: { businessName: string; slug: string; logoUrl: string | null; verified: boolean; city: string | null; ratingAvg?: number | null; ratingCount?: number };
 }
 export interface RequestDetail {
   id: string; title: string; details: string | null; status: RequirementStatus; eventDate: string; pinCode: string; city: string | null; guestCount: number | null;
   budgetMin: number | null; budgetMax: number | null; biddingEndsAt: string; createdAt: string; category: { name: string; slug: string }; bids: PosterBid[];
+  editedAt?: string | null; matchedVendors?: number;
 }
 
 export interface NewRequestInput {

@@ -38,7 +38,7 @@ const servesPin = (pin: string): Prisma.VendorProfileWhereInput => ({
   OR: [{ areas: { some: { pinCode: { in: [pin, pin.slice(0, 3)] } } } }, { basePinCode: pin }],
 });
 
-const CARD = {
+export const CARD = {
   businessName: true, slug: true, tagline: true, logoUrl: true, coverUrl: true, city: true, state: true,
   verified: true, ratingAvg: true, ratingCount: true, priceFrom: true, priceTo: true, priceUnit: true, yearsExperience: true,
   categories: { select: { category: { select: { slug: true, name: true } } }, where: { category: { isActive: true } } },
@@ -70,20 +70,41 @@ export async function listVendors(query: z.infer<typeof vendorQuerySchema>) {
           // "Featured": checked vendors first, then the ones with the fullest profile, then newest.
           : [{ verified: 'desc' }, { updatedAt: 'desc' }];
 
+  if (query.sort === 'rating') {
+    // A single 5-star review should not outrank a long record of 4.8s, so rank by a smoothed score: the average pulled towards a typical
+    // 4.0 until a vendor has a handful of reviews. Vendors with no reviews come last.
+    const all = await prisma.vendorProfile.findMany({ where, select: { slug: true, ratingAvg: true, ratingCount: true }, take: 2000 });
+    const score = (v: { ratingAvg: number | null; ratingCount: number }) => (v.ratingAvg == null || v.ratingCount === 0 ? -1 : (v.ratingAvg * v.ratingCount + 4 * 3) / (v.ratingCount + 3));
+    const ids = all.sort((x, y) => score(y) - score(x) || y.ratingCount - x.ratingCount || x.slug.localeCompare(y.slug)).slice((query.page - 1) * PAGE_SIZE, query.page * PAGE_SIZE).map((v) => v.slug);
+    const cards = new Map((await prisma.vendorProfile.findMany({ where: { slug: { in: ids } }, select: CARD })).map((r) => [r.slug, r]));
+    return { total: all.length, page: query.page, pageSize: PAGE_SIZE, vendors: ids.map((id) => toCard(cards.get(id)!)) };
+  }
+
   const [total, rows] = await Promise.all([
     prisma.vendorProfile.count({ where }),
     prisma.vendorProfile.findMany({ where, orderBy: [...orderBy, { id: 'asc' }], skip: (query.page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: CARD }),
   ]);
   return {
     total, page: query.page, pageSize: PAGE_SIZE,
-    vendors: rows.map(({ categories, portfolio, ...v }) => ({ ...v, categories: categories.map((c) => c.category), previewImageUrl: portfolio[0]?.imageUrl ?? null })),
+    vendors: rows.map(toCard),
   };
 }
 
+type CardRow = Prisma.VendorProfileGetPayload<{ select: typeof CARD }>;
+export const toCard = ({ categories, portfolio, ...v }: CardRow) => ({ ...v, categories: categories.map((c) => c.category), previewImageUrl: portfolio[0]?.imageUrl ?? null });
+
 export async function getVendor(slug: string, pin?: string) {
   await requireMarketplace();
+  return loadVendor({ slug, status: 'ACTIVE' }, pin);
+}
+
+/**
+ * One vendor as the public page shows it. Public pages only ever ask for ACTIVE vendors; the owner's and an admin's
+ * previews call this with their own filter, so a profile can be checked before it goes live.
+ */
+export async function loadVendor(where: Prisma.VendorProfileWhereInput, pin?: string) {
   const v = await prisma.vendorProfile.findFirst({
-    where: { slug, status: 'ACTIVE' },
+    where,
     select: {
       ...CARD, about: true, teamSize: true, languages: true, basePinCode: true, createdAt: true,
       portfolio: { select: { id: true, imageUrl: true, caption: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },

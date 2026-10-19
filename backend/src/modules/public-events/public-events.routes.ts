@@ -9,6 +9,7 @@ import * as svc from './public-events.service';
 import * as pforms from './public-forms.service';
 import * as vendors from '../vendors/public-vendors.service';
 import * as reviews from '../reviews/reviews.service';
+import * as availability from '../vendors/availability.service';
 
 /**
  * UNAUTHENTICATED. Mounted at /api/v1/public. Everything here is rate-limited and returns
@@ -60,6 +61,11 @@ publicRouter.get('/vendors/:slug', readLimiter, handler(async (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=30');
   const pin = z.string().regex(/^\d{6}$/).optional().parse(req.query.pin);
   res.json(await vendors.getVendor(req.params.slug as string, pin));
+}));
+
+publicRouter.get('/vendors/:slug/availability', readLimiter, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  res.json(await availability.publicMonth(req.params.slug as string, z.string().regex(/^\d{4}-\d{2}$/).parse(req.query.month)));
 }));
 
 publicRouter.get('/vendors/:slug/reviews', readLimiter, handler(async (req, res) => {

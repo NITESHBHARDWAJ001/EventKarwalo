@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { fmtDate } from '@/features/requests/request-ui';
+import { revealPayoutAccount } from '../extras.api';
 import { apiMessage, rupees } from '../vendor-ui';
 import {
   markPayoutPaid, resolveBooking, saveSettings, useAdminBookings, useAdminMutation, useAdminPayouts, useAdminSettings, useFinance,
@@ -36,6 +37,27 @@ function Disputes() {
   );
 }
 
+/** The full payout details, only when about to send the money. Each look is written to the audit log. */
+function RevealAccount({ payoutId }: { payoutId: string }) {
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof revealPayoutAccount>>>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (info) {
+    return (
+      <div className="basis-full rounded-md bg-muted px-3 py-2 text-sm">
+        <p><strong>{info.holderName}</strong> · {info.method === 'UPI' ? `UPI ${info.upiId}` : `A/c ${info.accountNumber} · IFSC ${info.ifsc}${info.bankName ? ` · ${info.bankName}` : ''}`}</p>
+        <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={() => setInfo(null)}>Hide</button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setBusy(true); setError(null); revealPayoutAccount(payoutId).then((a) => (a ? setInfo(a) : setError('This vendor has not added payout details yet.'))).catch((e) => setError(apiMessage(e, 'No payout details on file.'))).finally(() => setBusy(false)); }}>Show account</Button>
+      {error && <p role="alert" className="basis-full text-xs text-destructive">{error}</p>}
+    </>
+  );
+}
+
 function Payouts() {
   const rows = useAdminPayouts('PENDING');
   const paid = useAdminMutation(markPayoutPaid);
@@ -49,6 +71,7 @@ function Payouts() {
         <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 shadow-sm">
           <div className="min-w-0 flex-1 basis-48"><p className="text-sm font-medium">{p.vendor}</p><p className="text-xs text-muted-foreground">{p.title}</p></div>
           <p className="font-semibold">{rupees(p.amount)}</p>
+          <RevealAccount payoutId={p.id} />
           <Input aria-label={`Bank reference for ${p.vendor}`} className="w-44" placeholder="Bank reference (UTR)" value={refs[p.id] ?? ''} onChange={(e) => setRefs((r) => ({ ...r, [p.id]: e.target.value }))} />
           <Button size="sm" disabled={paid.isPending || (refs[p.id] ?? '').trim().length < 2} onClick={() => paid.mutate({ id: p.id, reference: refs[p.id]!.trim() }, { onError: (e) => setError(apiMessage(e)) })}>Mark paid</Button>
         </li>

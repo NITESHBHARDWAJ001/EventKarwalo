@@ -52,35 +52,37 @@ export function PublicLayout() {
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
           <Link to="/" aria-label="Event Karwalo home" className="shrink-0"><BrandWordmark className="whitespace-nowrap" /></Link>
-          <nav className="hidden items-center gap-4 text-sm whitespace-nowrap md:flex lg:gap-7" aria-label="Main">
+          <nav className="hidden items-center gap-4 text-sm whitespace-nowrap lg:flex xl:gap-7" aria-label="Main">
             {nav.map((n) => (
-              <NavLink key={n.to} to={n.to} className={({ isActive }) => cn('text-muted-foreground hover:text-foreground', isActive && 'font-medium text-foreground')}>{n.label}</NavLink>
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => cn('text-muted-foreground hover:text-foreground', isActive && 'font-medium text-foreground', ['/about', '/faq', '/features', '/how-it-works'].includes(n.to) && 'hidden 2xl:inline')}>{n.label}</NavLink>
             ))}
           </nav>
           <div className="flex items-center gap-2">
-            {!authed && <Button size="sm" variant="ghost" className="hidden sm:inline-flex" render={<Link to="/login" />} nativeButton={false}>Sign in</Button>}
+            {vendorsOn && <Button size="sm" variant="outline" className="hidden lg:inline-flex" render={<Link to="/requests/new" />} nativeButton={false}>Post a request</Button>}
+            {!authed && <Button size="sm" variant="ghost" className="hidden lg:inline-flex" render={<Link to="/login" />} nativeButton={false}>Sign in</Button>}
             {authed && vendorsOn && <NotificationBell allUrl="/notifications" />}
-            {authed && vendorsOn && <Button size="sm" variant="ghost" className="hidden sm:inline-flex" render={<Link to="/requests" />} nativeButton={false}>Requests</Button>}
-            {authed && vendorsOn && <Button size="sm" variant="ghost" className="hidden sm:inline-flex" render={<Link to="/bookings" />} nativeButton={false}>Bookings</Button>}
             {authed && vendorsOn && (
-              <Button size="sm" variant="ghost" className="hidden sm:inline-flex" render={<Link to="/messages" />} nativeButton={false}>
-                Messages{unreadTotal > 0 && <span className="ml-1 grid min-w-4.5 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground" aria-label={`${unreadTotal} unread`}>{unreadTotal}</span>}
+              <Button size="sm" variant="ghost" className="hidden lg:inline-flex" render={<Link to="/home" />} nativeButton={false}>
+                My dashboard{unreadTotal > 0 && <span className="ml-1 grid min-w-4.5 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground" aria-label={`${unreadTotal} unread`}>{unreadTotal}</span>}
               </Button>
             )}
-            {authed && <Button size="sm" variant="ghost" className="hidden sm:inline-flex" onClick={() => void signOut()}>Sign out</Button>}
+            {authed && <Button size="sm" variant="ghost" className="hidden 2xl:inline-flex" onClick={() => void signOut()}>Sign out</Button>}
             <Button size="sm" render={<Link to={authed ? '/select-org' : '/register'} />} nativeButton={false}>{authed ? 'Open workspace' : 'Get started'}</Button>
-            <button type="button" className="rounded-md p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <button type="button" className="rounded-md p-2 text-muted-foreground hover:bg-muted lg:hidden" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
               {open ? <X className="size-5" /> : <Menu className="size-5" />}
             </button>
           </div>
         </div>
         {open && (
-          <nav className="border-t bg-background px-5 py-3 md:hidden" aria-label="Mobile">
+          <nav className="border-t bg-background px-5 py-3 lg:hidden" aria-label="Mobile">
             {[...nav, ...(authed ? [] : [{ to: '/login', label: 'Sign in' }])].map((n) => (
               <NavLink key={n.to} to={n.to} className={({ isActive }) => cn('block rounded-md px-2 py-2.5 text-sm text-muted-foreground', isActive && 'bg-muted font-medium text-foreground')}>{n.label}</NavLink>
             ))}
+            {vendorsOn && <NavLink to="/requests/new" className="block rounded-md px-2 py-2.5 text-sm font-medium text-primary">Post a request</NavLink>}
+            {authed && vendorsOn && <NavLink to="/home" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">My dashboard</NavLink>}
             {authed && vendorsOn && <NavLink to="/requests" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">My requests</NavLink>}
             {authed && vendorsOn && <NavLink to="/bookings" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">My bookings</NavLink>}
+            {authed && vendorsOn && <NavLink to="/vendors/saved" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">Saved vendors</NavLink>}
             {authed && vendorsOn && <NavLink to="/messages" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">Messages{unreadTotal > 0 ? ` (${unreadTotal})` : ''}</NavLink>}
             {authed && <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-2 py-2.5 text-left text-sm text-destructive">Sign out</button>}
           </nav>

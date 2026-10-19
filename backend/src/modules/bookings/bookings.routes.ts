@@ -23,6 +23,7 @@ bookingsRouter.get('/', handler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(await svc.listFor(req.user!.id, z.enum(['customer', 'vendor']).default('customer').parse(req.query.as)));
 }));
+bookingsRouter.get('/:id', handler(async (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(await svc.getOne(req.user!.id, id(req))); }));
 bookingsRouter.post('/offers', writeLimiter, handler(async (req, res) => { res.status(201).json(await svc.createOffer(req.user!.id, s.offerSchema.parse(req.body))); }));
 bookingsRouter.post('/:id/respond', writeLimiter, handler(async (req, res) => { res.json(await svc.respond(req.user!.id, id(req), s.respondSchema.parse(req.body).accept)); }));
 bookingsRouter.post('/:id/withdraw', writeLimiter, handler(async (req, res) => { res.json(await svc.withdrawOffer(req.user!.id, id(req))); }));

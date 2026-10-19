@@ -25,6 +25,9 @@ const id = (req: { params: Record<string, unknown> }) => req.params.id as string
 requirementsRouter.post('/', writeLimiter, handler(async (req, res) => { res.status(201).json(await svc.createRequirement(req.user!.id, s.createRequirementSchema.parse(req.body))); }));
 requirementsRouter.get('/mine', handler(async (req, res) => { res.json(await svc.listMine(req.user!.id)); }));
 
+// How many vendors would see a request (declared before /:id)
+requirementsRouter.get('/coverage', handler(async (req, res) => { const q = s.coverageSchema.parse(req.query); res.json(await svc.coverage(q.categoryId, q.pin, q.date)); }));
+
 // Vendor (declared before /:id so "leads" is not read as an id)
 requirementsRouter.get('/leads', handler(async (req, res) => { res.json(await svc.listLeads(req.user!.id)); }));
 requirementsRouter.get('/leads/:id', handler(async (req, res) => { res.json(await svc.getLead(req.user!.id, id(req))); }));
@@ -34,5 +37,6 @@ requirementsRouter.delete('/:id/bid', writeLimiter, handler(async (req, res) => 
 
 // Poster, one request
 requirementsRouter.get('/:id', handler(async (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(await svc.getMine(req.user!.id, id(req))); }));
+requirementsRouter.patch('/:id', writeLimiter, handler(async (req, res) => { res.json(await svc.updateRequirement(req.user!.id, id(req), s.updateRequirementSchema.parse(req.body))); }));
 requirementsRouter.post('/:id/accept', writeLimiter, handler(async (req, res) => { res.json(await svc.accept(req.user!.id, id(req), s.acceptSchema.parse(req.body))); }));
 requirementsRouter.post('/:id/close', writeLimiter, handler(async (req, res) => { await svc.close(req.user!.id, id(req)); res.status(204).end(); }));

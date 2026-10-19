@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import type { RoleSummary } from '@/api/types';
@@ -17,6 +18,8 @@ import {
 import { useOrg } from '@/hooks/useOrg';
 import { PERMISSIONS } from '@/config/permissions';
 import { cn } from '@/lib/utils';
+import { ActivityTab, OrganizationsTab, PlatformOverview, SwitchesTab, UsersTab } from '@/features/platform/PlatformTabs';
+import { useSession } from '@/stores/session.store';
 
 const ALL_SCOPES = ['GLOBAL', 'ORGANIZATION', 'EVENT', 'SUB_EVENT', 'ASSIGNED_ONLY'] as const;
 const SCOPE_LABEL: Record<string, string> = { GLOBAL: 'Platform', ORGANIZATION: 'Organization', EVENT: 'Event', SUB_EVENT: 'Sub-event', ASSIGNED_ONLY: 'Assigned only' };
@@ -226,30 +229,42 @@ function RolesTab() {
 
 import { ThemeEditor } from '@/features/theme/ThemeEditor';
 
+const TABS = [
+  ['overview', 'Overview'], ['organizations', 'Organizations'], ['people', 'People'], ['switches', 'Switches'], ['activity', 'Activity'],
+  ['permissions', 'Permissions'], ['roles', 'System roles'], ['appearance', 'Appearance'],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
 export function PlatformAdminPage() {
   const { can } = useOrg();
-  const [tab, setTab] = useState<'permissions' | 'roles' | 'appearance'>('permissions');
+  const [params, setParams] = useSearchParams();
+  const selfEmail = useSession((s) => s.me?.user.email);
+  const tab: Tab = TABS.some(([k]) => k === params.get('tab')) ? (params.get('tab') as Tab) : 'overview';
+  const go = (t: string) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
 
   if (!can(PERMISSIONS.PLATFORM_MANAGE)) return <PermissionDenied />;
 
   return (
-    <div>
+    <div className="max-w-5xl">
       <h1 className="text-3xl font-semibold">Platform admin</h1>
-      <p className="mt-1 text-sm text-muted-foreground">The permission catalog and system roles, shared by every organization.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Run the whole platform: what needs a decision, who is on it, what is switched on, and what has been happening.</p>
 
-      <div className="mt-6 flex gap-2 border-b">
-        {(['permissions', 'roles', 'appearance'] as const).map((t) => (
-          <button
-            key={t} onClick={() => setTab(t)}
-            className={cn('border-b-2 px-3 py-2 text-sm font-medium', tab === t ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}
-          >
-            {t === 'permissions' ? 'Permissions' : t === 'roles' ? 'System roles' : 'Appearance'}
-          </button>
+      <nav className="-mx-1 mt-6 flex gap-1 overflow-x-auto border-b px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Platform sections">
+        {TABS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)}
+            className={cn('-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium', tab === k ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>{label}</button>
         ))}
-      </div>
+      </nav>
 
       <div className="mt-6">
-        {tab === 'permissions' ? <PermissionsTab /> : tab === 'roles' ? <RolesTab /> : (
+        {tab === 'overview' && <PlatformOverview onGo={go} />}
+        {tab === 'organizations' && <OrganizationsTab />}
+        {tab === 'people' && <UsersTab selfEmail={selfEmail} />}
+        {tab === 'switches' && <SwitchesTab />}
+        {tab === 'activity' && <ActivityTab />}
+        {tab === 'permissions' && <PermissionsTab />}
+        {tab === 'roles' && <RolesTab />}
+        {tab === 'appearance' && (
           <div className="max-w-3xl rounded-xl border bg-card p-6 shadow-sm">
             <h2 className="text-lg font-semibold">Platform look</h2>
             <p className="mt-0.5 mb-5 text-sm text-muted-foreground">The default for every organization and event page. Organizations and events can override it with their own.</p>

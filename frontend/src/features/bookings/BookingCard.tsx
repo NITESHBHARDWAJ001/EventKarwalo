@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CalendarDays, FlaskConical, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -38,7 +39,7 @@ function ReasonDialog({ title, description, confirm, required, destructive, pend
 }
 
 /** One booking, with only the actions that make sense for this person right now. */
-export function BookingCard({ b, payments, compact }: { b: Booking; payments?: PaymentsInfo; compact?: boolean }) {
+export function BookingCard({ b, payments, compact, hideLink }: { b: Booking; payments?: PaymentsInfo; compact?: boolean; hideLink?: boolean }) {
   const respond = useRespond(); const withdraw = useWithdrawOffer(); const pay = usePay(); const complete = useComplete();
   const cancel = useCancelBooking(); const dispute = useDispute();
   const [dialog, setDialog] = useState<'cancel' | 'dispute' | 'review' | null>(null);
@@ -85,6 +86,7 @@ export function BookingCard({ b, payments, compact }: { b: Booking; payments?: P
         {b.canReview && <Button size="sm" onClick={() => setDialog('review')}>Leave a review</Button>}
         {b.status === 'PAID' && <Button size="sm" variant="ghost" onClick={() => setDialog('dispute')}>Report a problem</Button>}
         {(b.status === 'AWAITING_PAYMENT' || b.status === 'PAID') && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDialog('cancel')}>Cancel</Button>}
+        {!hideLink && b.status !== 'OFFERED' && <Button size="sm" variant="ghost" render={<Link to={`${customer ? '/bookings' : '/vendor/bookings'}/${b.id}`} />} nativeButton={false}>{b.status === 'CANCELLED' ? 'Details' : 'Details & receipt'}</Button>}
       </div>
       {payments?.test && customer && b.status === 'AWAITING_PAYMENT' && payments.open && <p className="mt-2 text-[11px] text-muted-foreground">Test mode: no real money is charged.</p>}
 

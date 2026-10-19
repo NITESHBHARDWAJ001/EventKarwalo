@@ -17,8 +17,11 @@ export async function requireMarketplace() {
 }
 
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+/** Words that are pages of their own under /vendors, so a business called "Saved" cannot take the address of the saved list. */
+const RESERVED_SLUGS = new Set(['join', 'saved', 'how-it-works', 'me', 'categories']);
 async function uniqueSlug(name: string) {
-  const base = slugify(name) || 'vendor';
+  let base = slugify(name) || 'vendor';
+  if (RESERVED_SLUGS.has(base)) base = `${base}-vendor`;
   let slug = base;
   for (let i = 2; await prisma.vendorProfile.findUnique({ where: { slug }, select: { id: true } }); i++) slug = `${base}-${i}`;
   return slug;

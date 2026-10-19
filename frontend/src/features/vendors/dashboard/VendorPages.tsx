@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useUnread } from '@/features/chat/chat.api';
+import { useEarnings, useVendorSummary } from '../extras.api';
 import { apiMessage, categoryIcon, rupees } from '../vendor-ui';
 import {
   PRICE_UNIT_LABEL, useAddPhoto, useDeletePackage, useDeletePhoto, useSaveAreas, useSavePackage, useServiceCategories, useUpdatePhoto, useUpdateVendor, vendorUploader,
@@ -36,6 +37,9 @@ export function VendorOverviewPage() {
   const { steps, done, total } = completeness(v);
   const copy = STATUS_COPY[v.status];
   const unread = useUnread(true).data?.vendor ?? 0;
+  const summary = useVendorSummary(v.status === 'ACTIVE' || v.status === 'PENDING').data;
+  const earnings = useEarnings().data;
+  const needsPayout = earnings != null && earnings.payoutAccount == null && (earnings.totals.held + earnings.totals.onItsWay + earnings.totals.awaitingCustomerPayment > 0);
   return (
     <div className="space-y-8">
       <div>
@@ -49,11 +53,36 @@ export function VendorOverviewPage() {
         </Link>
       )}
 
+      {needsPayout && (
+        <Link to="/vendor/earnings" className="flex items-center justify-between gap-3 rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm font-medium hover:bg-warning/15">
+          <span>You have money coming, but no payout details yet. Add a UPI id or bank account so we can send it.</span><ArrowRight className="size-4 shrink-0" />
+        </Link>
+      )}
+
+      {summary && (
+        <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            { to: '/vendor/leads', label: 'Bids you have placed', value: summary.activeBids },
+            { to: '/vendor/bookings', label: 'Upcoming jobs', value: summary.upcomingJobs },
+            { to: '/vendor/bookings', label: 'Waiting on customers', value: summary.waitingOnCustomers },
+            { to: '/vendor/earnings', label: 'Payout on its way', value: `₹${summary.payoutOnItsWay.toLocaleString('en-IN')}` },
+          ].map((k) => (
+            <Link key={k.label} to={k.to} className="rounded-xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md">
+              <p className="font-heading text-2xl font-semibold">{k.value}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{k.label}</p>
+            </Link>
+          ))}
+        </section>
+      )}
+
       <section className={cn('rounded-xl border p-5', v.status === 'BLOCKED' && 'border-destructive/40 bg-destructive/5')}>
         <div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold">{copy.title}</h2><StatusChip status={v.status} /></div>
         <p className="mt-1 text-sm text-muted-foreground">{copy.text}</p>
         {v.statusNote && (v.status === 'SUSPENDED' || v.status === 'BLOCKED') && <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm"><strong>Note from the platform:</strong> {v.statusNote}</p>}
-        {v.status === 'ACTIVE' && <Button className="mt-4" variant="outline" size="sm" render={<Link to={`/vendors/${v.slug}`} target="_blank" />} nativeButton={false}>View public page <ExternalLink /></Button>}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" render={<Link to="/vendor/preview" />} nativeButton={false}>Preview my page</Button>
+          {v.status === 'ACTIVE' && <Button variant="outline" size="sm" render={<Link to={`/vendors/${v.slug}`} target="_blank" />} nativeButton={false}>View public page <ExternalLink /></Button>}
+        </div>
       </section>
 
       <section className="rounded-xl border bg-card p-5 shadow-sm">
@@ -75,10 +104,8 @@ export function VendorOverviewPage() {
         </ul>
       </section>
 
-      <section className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Coming next</p>
-        <p className="mt-1">Requests you can send a quote for, bookings and earnings will appear here. All chat and payment stays on Event Karwalo.</p>
-      </section>
+      {summary && summary.reviews > 0 && <p className="text-sm text-muted-foreground">Your rating: <strong className="text-foreground">{summary.rating?.toFixed(1)}</strong> from {summary.reviews} review{summary.reviews === 1 ? '' : 's'}. <Link to="/vendor/reviews" className="font-medium text-primary hover:underline">Read them</Link></p>}
+      <p className="text-xs text-muted-foreground">New to this? <Link to="/vendors/how-it-works" className="font-medium text-primary hover:underline">See how it works for customers</Link>. All chat and payment stays on Event Karwalo.</p>
     </div>
   );
 }

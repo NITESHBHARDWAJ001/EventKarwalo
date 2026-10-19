@@ -31,6 +31,7 @@ export function MeLayout() {
             {me.organizations.length > 0 && <Button variant="ghost" size="sm" render={<Link to="/select-org" state={{ switching: true }} />} nativeButton={false}>Workspaces</Button>}
             {(judging.data?.length ?? 0) > 0 && <Button variant="ghost" size="sm" render={<Link to="/me/judging" />} nativeButton={false}>Judging</Button>}
             <Button variant="ghost" size="sm" render={<Link to="/events" />} nativeButton={false}>Find events</Button>
+            <Button variant="ghost" size="sm" render={<Link to="/home" />} nativeButton={false}>Hiring</Button>
             <Button variant="ghost" size="sm" render={<Link to="/account" />} nativeButton={false}>Account</Button>
             <Button variant="outline" size="sm" onClick={() => void signOut()}>Sign out</Button>
           </nav>

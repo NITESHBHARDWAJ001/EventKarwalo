@@ -17,6 +17,8 @@ import { requirementsRouter } from './modules/requirements/requirements.routes';
 import { bookingsRouter } from './modules/bookings/bookings.routes';
 import { reviewsRouter } from './modules/reviews/reviews.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
+import { vendorExtrasRouter } from './modules/vendors/vendor-extras.routes';
+import { reportsRouter } from './modules/reports/reports.routes';
 
 export function createApp() {
   const app = express();
@@ -36,7 +38,9 @@ export function createApp() {
   v1.use('/organizations', organizationsRouter);
   v1.use('/platform', platformRouter);
   v1.use('/me', meRouter);
+  v1.use('/vendors', vendorExtrasRouter);
   v1.use('/vendors', vendorsRouter);
+  v1.use('/reports', reportsRouter);
   v1.use('/conversations', chatRouter);
   v1.use('/requirements', requirementsRouter);
   v1.use('/bookings', bookingsRouter);

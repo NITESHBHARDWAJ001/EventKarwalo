@@ -71,3 +71,38 @@ platform → organization → event. The frontend applies it to the page's wrapp
 
 - QR passes and email/SMS confirmations (Phase 7 and notifications). The confirmation screen promises neither.
 - Link-preview cards (Open Graph) for social sharing: this is a single-page app, so that needs server-side rendering.
+
+
+## Page builder: blocks, designs and a visual editor
+
+The public page is an ordered list of **blocks**. Pages saved before blocks existed render exactly as they always did (the server derives their blocks from the old section order and switches), so nothing needs migrating.
+
+**Where:** the event's *Public page* tab links to the full-screen builder at `/o/:org/events/:eventId/builder`.
+
+### Block types
+
+| Kind | Types | Notes |
+| --- | --- | --- |
+| Event sections (show the event's own data) | about, announcements, schedule, subEvents, speakers, venue, registration, forms, feedback, sponsors, faqs, contact | Each can be on the page once. They hide themselves when they have nothing to show. |
+| Your own content | richText, gallery, video, countdown, stats | As many as you like, up to 40 blocks per page. They hide until filled in. |
+
+Every block has: a **design** (variant), an optional small label, title and intro, and four **look** choices from fixed lists: background (automatic, plain, soft grey, brand colour, dark, accent tint), spacing, width and alignment. "Automatic" keeps the old alternating backgrounds.
+
+Designs: about 2, updates 2, schedule 3 (cards, timeline, compact), what's on 2, speakers 3, forms 2, sponsors 3 (by tier, logo strip, grid), FAQs 2, contact 2, text 2, photos 3 (grid, carousel, large), video 2, countdown 3 (large, compact, banner), key numbers 3. The top of the page has 4 designs (banner, centred, split, minimal).
+
+### Safety rules (enforced by the backend on every save)
+
+- No raw HTML or CSS anywhere. Text is plain text, or a tiny formatter that builds React elements from `##`, `-`, `1.`, `>`, `**bold**`, `*italic*` and `[text](https://...)`; only `https` links become links.
+- Photos must be Cloudinary uploads. Videos must be a YouTube or Vimeo link: only the provider and id are stored and sent to the page, which builds the embed address itself, in a sandboxed iframe (look-alike hosts are rejected).
+- Styling comes from fixed lists. Lengths are capped (text 6,000 characters, 12 photos, 8 numbers). Unknown fields are stripped. A corrupt stored page falls back to the default blocks instead of breaking the public page.
+
+### The editor
+
+- **Left:** the outline. Drag a block (or use the keyboard: Space, arrow keys, Space) to reorder; show or hide, duplicate, remove, and add blocks. Sections with nothing to show are flagged.
+- **Middle:** the live page in an iframe drawn at the real desktop (1280 px, scaled to fit), tablet (820 px) or phone (390 px) width, so the responsive layout is the real one. Click anything on it to select it. The editor and canvas talk by same-origin messages.
+- **Right:** settings for the selected block (design, heading, content, look, visibility), the top of the page (design, text, cover) or the whole page (templates, navigation layout, colours, fonts, corners, light/dark, logo).
+- Undo and redo (Ctrl/Cmd+Z, Shift+Z), Ctrl/Cmd+S saves, and unsaved changes warn before leaving.
+- **Draft preview:** `POST /organizations/:o/events/:e/public-page/preview` renders unsaved changes exactly as they would look, without storing anything; the server builds the page, so there is one source of truth.
+- **Templates** (Conference, Hackathon, College fest, Workshop, Meetup) arrange blocks, designs, tones, layout and colours in one go and can be undone. Sections a template does not use are kept but hidden; the organizer's own filled-in content blocks stay at the end.
+
+Tests: `backend/test/public-blocks.test.ts`, `backend/test/api-smoke-blocks.mjs`, `frontend/src/features/public-event/blocks/blocks.test.ts`.

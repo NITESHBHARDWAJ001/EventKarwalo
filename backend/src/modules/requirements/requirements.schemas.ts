@@ -38,6 +38,21 @@ export const createRequirementSchema = z.object({
   if (v.budgetMin != null && v.budgetMax != null && v.budgetMax < v.budgetMin) ctx.addIssue({ code: 'custom', path: ['budgetMax'], message: 'The top of the budget must not be below the start' });
 });
 
+/** What a poster can change after posting. The service, pin code and event date are fixed: they decide which vendors were told. */
+export const updateRequirementSchema = z.object({
+  title: text(100).refine((v) => v.length >= 5, 'Give it a short title (at least 5 characters)'),
+  details: text(2000).nullable(),
+  guestCount: z.number().int().min(1).max(100_000).nullable(),
+  budgetMin: money.nullable(),
+  budgetMax: money.nullable(),
+  /** Only ever later than the current deadline. */
+  biddingEndsAt: when,
+}).partial().superRefine((v, ctx) => {
+  if (v.budgetMin != null && v.budgetMax != null && v.budgetMax < v.budgetMin) ctx.addIssue({ code: 'custom', path: ['budgetMax'], message: 'The top of the budget must not be below the start' });
+});
+
+export const coverageSchema = z.object({ categoryId: z.string().max(40), pin: z.string().regex(/^\d{6}$/), date: z.coerce.date().optional() });
+
 export const bidSchema = z.object({
   amount: z.number().int().min(1, 'Enter your price').max(100_000_000),
   note: text(1000).nullable().optional(),

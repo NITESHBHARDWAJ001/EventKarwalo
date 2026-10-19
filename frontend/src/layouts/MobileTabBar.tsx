@@ -53,7 +53,7 @@ export function MobileTabBar({ items, onSignOut }: { items: NavItem[]; onSignOut
       )}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex items-stretch border-t bg-card px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden" aria-label="Main">
         {tabs.map(({ id, label, short, to, icon: Icon }) => (
-          <NavLink key={id} to={to} className={({ isActive }) => tabClass(isActive)}>
+          <NavLink key={id} to={to} end={to === items[0]?.to} className={({ isActive }) => tabClass(isActive)}>
             {({ isActive }) => (
               <>
                 <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', isActive && 'bg-primary/10')}><Icon className="size-5" /></span>

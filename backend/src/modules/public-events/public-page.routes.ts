@@ -9,7 +9,8 @@ import { eventInOrg } from '../events/event-access';
 import { PERMISSIONS as P } from '../permissions/permission-keys';
 import { resolveTheme } from '../themes/themes.service';
 import { themeOverrideSchema } from '../themes/theme.schema';
-import { publicConfigSchema, readPublicConfig } from './public-config';
+import { z } from 'zod';
+import { cloudinaryImageUrl, publicConfigSchema, readPublicConfig, resolveBlocks } from './public-config';
 import { previewEvent } from './public-events.service';
 
 /** Mounted at /organizations/:orgId/events/:eventId/public-page (staff only). */
@@ -28,6 +29,8 @@ async function snapshot(orgId: string, eventId: string) {
   return {
     slug: event.slug, status: event.status, coverImageUrl: event.coverImageUrl,
     config: readPublicConfig(event.publicConfig),
+    /** The page's blocks in order, including hidden ones (pages saved before blocks existed get theirs derived). */
+    blocks: resolveBlocks(readPublicConfig(event.publicConfig)),
     themeOverride: (override?.tokens ?? {}) as Record<string, unknown>,
     theme, forms,
   };
@@ -71,4 +74,16 @@ publicPageRouter.get('/preview', requirePermission(P.EVENT_UPDATE), eventInOrg, 
   const { orgId, eventId } = ids(req);
   res.setHeader('Cache-Control', 'no-store');
   res.json(await previewEvent(orgId, eventId));
+}));
+
+// Unsaved changes, rendered as the public page would show them. Nothing is stored; invalid drafts answer 400 with the reason.
+const draftSchema = z.object({
+  config: publicConfigSchema.optional(),
+  theme: themeOverrideSchema.optional(),
+  coverImageUrl: cloudinaryImageUrl.nullable().optional(),
+});
+publicPageRouter.post('/preview', requirePermission(P.EVENT_UPDATE), eventInOrg, handler(async (req, res) => {
+  const { orgId, eventId } = ids(req);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await previewEvent(orgId, eventId, draftSchema.parse(req.body)));
 }));

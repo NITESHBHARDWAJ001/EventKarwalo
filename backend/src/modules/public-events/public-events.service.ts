@@ -11,7 +11,8 @@ import { createSubmission, PUBLIC_REF_PATTERN } from '../submissions/submissions
 import { resolveTheme } from '../themes/themes.service';
 import { STATUS_LABEL } from '../portal/portal.service';
 import { readSharing, openState } from '../forms/form-sharing';
-import { effectiveSections, readPublicConfig, resolveOrder, type PublicConfig } from './public-config';
+import { contentBlockHasData, effectiveSections, isEventBlock, isSectionOn, publicBlockView, readPublicConfig, resolveBlocks, type PublicConfig } from './public-config';
+import type { ThemeOverride } from '../themes/theme.schema';
 
 /** Events in these statuses have a public page. Draft and archived events don't exist as far as the public is concerned. */
 const PUBLIC_STATUSES = ['PUBLISHED', 'LIVE', 'COMPLETED'] as const;
@@ -55,7 +56,7 @@ async function resolveRegistration(event: Event): Promise<Registration | null> {
   const flags = await resolveFeatureFlags({ orgId: event.orgId, eventId: event.id });
   if (!flags.public_page_enabled) throw HttpError.notFound('Event not found');
   const config = readPublicConfig(event.publicConfig);
-  if (config.sections?.registration === false) return null;
+  if (!isSectionOn(config, 'registration')) return null;
   return registrationFor(event, config, flags);
 }
 
@@ -80,7 +81,7 @@ async function resolveFeedback(event: Event): Promise<Feedback | null> {
   const flags = await resolveFeatureFlags({ orgId: event.orgId, eventId: event.id });
   if (!flags.public_page_enabled) throw HttpError.notFound('Event not found');
   const config = readPublicConfig(event.publicConfig);
-  if (config.sections?.feedback === false) return null;
+  if (!isSectionOn(config, 'feedback')) return null;
   return feedbackFor(event, config, flags);
 }
 
@@ -89,14 +90,19 @@ async function resolveFeedback(event: Event): Promise<Feedback | null> {
  * no user ids, emails, submissions, internal ids of staff, tasks or drafts ever appear here.
  * `preview` skips the "is it published" gate so organizers can see their draft page.
  */
-export async function buildPublicEvent(event: Event & { org: { name: string; logoUrl: string | null } }, opts: { preview: boolean }) {
-  const [flags, theme] = await Promise.all([
+/** Unsaved changes from the editor, rendered exactly as they would look if saved. Never stored. */
+export interface PageDraft { config?: PublicConfig; theme?: ThemeOverride; coverImageUrl?: string | null }
+
+export async function buildPublicEvent(event: Event & { org: { name: string; logoUrl: string | null } }, opts: { preview: boolean; draft?: PageDraft }) {
+  if (opts.draft?.coverImageUrl !== undefined) event = { ...event, coverImageUrl: opts.draft.coverImageUrl };
+  const [flags, resolvedTheme] = await Promise.all([
     resolveFeatureFlags({ orgId: event.orgId, eventId: event.id }),
     resolveTheme({ orgId: event.orgId, eventId: event.id }),
   ]);
   if (!opts.preview && !flags.public_page_enabled) throw HttpError.notFound('Event not found');
 
-  const config = readPublicConfig(event.publicConfig);
+  const theme = opts.draft?.theme ? { ...resolvedTheme, ...opts.draft.theme } : resolvedTheme;
+  const config = opts.draft?.config ?? readPublicConfig(event.publicConfig);
   const [subEvents, announcements] = await Promise.all([
     prisma.subEvent.findMany({
       where: { eventId: event.id },
@@ -170,6 +176,11 @@ export async function buildPublicEvent(event: Event & { org: { name: string; log
   const feedback = sections.feedback ? await feedbackFor(event, config, flags) : null;
   if (!feedback) sections.feedback = false;
 
+  // The blocks the visitor actually sees: the organizer's order, minus hidden ones and ones with nothing to show.
+  const blocks = resolveBlocks(config)
+    .filter((b) => !b.hidden && (isEventBlock(b.type) ? sections[b.type] : contentBlockHasData(b, event)))
+    .map(publicBlockView);
+
   return {
     event: {
       name: event.name, slug: event.slug, category: event.category, description: event.description,
@@ -178,7 +189,9 @@ export async function buildPublicEvent(event: Event & { org: { name: string; log
     },
     theme, sections,
     layout: config.layout ?? 'top',
-    order: resolveOrder(config.order),
+    blocks,
+    /** Kept for older clients: every event section, in page order (as before blocks existed). */
+    order: resolveBlocks(config).filter((b) => isEventBlock(b.type)).map((b) => b.type),
     hero: config.hero ?? {},
     venue: config.venue ?? {},
     contact,
@@ -190,6 +203,8 @@ export async function buildPublicEvent(event: Event & { org: { name: string; log
     feedback: feedback && { ...feedback.state, note: feedback.note },
     forms: sections.forms ? sharedForms : [],
     preview: opts.preview,
+    // Staff previews also learn which sections have content, so the editor can say "nothing to show yet".
+    ...(opts.preview ? { presence: { schedule: schedule.length > 0, speakers: speakers.length > 0, subEvents: structure.length > 0, sponsors: (config.sponsors?.length ?? 0) > 0, faqs: (config.faqs?.length ?? 0) > 0, contact: hasContact, forms: sharedForms.length > 0, feedback: feedbackFormExists, announcements: announcements.some((a) => isLive(a)) } } : {}),
   };
 }
 
@@ -204,10 +219,10 @@ export async function getPublicEvent(slug: string) {
 }
 
 /** For staff previews: the same payload, without the published-only gate. Caller has already authorised + scoped the event. */
-export async function previewEvent(orgId: string, eventId: string) {
+export async function previewEvent(orgId: string, eventId: string, draft?: PageDraft) {
   const event = await prisma.event.findFirst({ where: { id: eventId, orgId }, include: { org: { select: { name: true, logoUrl: true } } } });
   if (!event) throw HttpError.notFound('Event not found');
-  return buildPublicEvent(event, { preview: true });
+  return buildPublicEvent(event, { preview: true, draft });
 }
 
 // ---------------------------------------------------------------------------------------------

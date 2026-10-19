@@ -115,7 +115,7 @@ export function NotificationsList() {
 }
 
 export function CustomerNotificationsPage() {
-  return <div className="mx-auto max-w-2xl px-5 py-8"><h1 className="mb-5 font-heading text-3xl font-semibold">Notifications</h1><NotificationsList /></div>;
+  return <div className="max-w-2xl"><h1 className="mb-5 font-heading text-3xl font-semibold">Notifications</h1><NotificationsList /></div>;
 }
 
 export function VendorNotificationsPage() {

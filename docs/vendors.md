@@ -102,6 +102,33 @@ The Marketplace page in the workspace is now split into tabs: **Analytics** (the
 
 Limits: periods are in UTC days; the category and area breakdowns look at up to 5,000 requests and 5,000 active vendors in the period; there are no response-time or repeat-customer figures, and no export yet.
 
+## Vendor flow completion (phase 8)
+
+The missing pages and rules found by walking the vendor and bidding flows end to end. Migration `20261018100000_marketplace_extras`.
+
+- **Earnings** (`/vendor/earnings`): paid out, on its way, held until the job is done, waiting for customer payment, platform fees, each payout with its fee breakdown. Dashboard overview now shows bids placed, upcoming jobs, waiting on customers, payout on its way.
+- **Payout details** (UPI or bank account): write-only. Stored AES-256-GCM encrypted (key `PAYOUT_ENCRYPTION_KEY`; in development it falls back to a key derived from the JWT secret, in production saving is refused until the key is set); the API only returns a hint such as `UPI ab***@okaxis`. A platform admin sees the full details for one payout with "Show account" in Money, and each look is audited (`payout.account_viewed`). A vendor with money coming and no details gets a reminder (in-app + email, at most once a week).
+- **Availability** (`/vendor/availability`): the vendor blocks days (reason is private, goes through the contact guard). Days are India (IST) calendar days. A vendor is **busy** on a blocked day or a day with a paid job. Busy vendors are not notified of, shown, or allowed to bid on a request for that day, are not counted by the coverage hint, and cannot be asked for a package that day. The public page shows a read-only month ("not available", never the reason): `GET /public/vendors/:slug/availability?month=YYYY-MM`.
+- **Preview my page** (`/vendor/preview`) and **admin preview** (`/o/:org/marketplace/vendors/:id/preview`): the same `VendorProfileView` the public sees, available before approval. The admin vendor list shows a profile-completeness score (0 to 5).
+- **Request a package**: "Request this package" on a profile opens a chat with the package, date and guests filled in (`POST /conversations/package-request`); refused if the vendor is busy that day. The vendor replies with an offer as usual.
+- **Request edit and coverage**: the poster can edit title, details, guests, budget and **extend** the deadline (never shorten; at most to the event date or 30 days out). Bidders are told (`REQUEST_UPDATED`). The new-request form shows how many vendors serve the area and how many are free on the date (`GET /requirements/coverage`); the poster view shows how many vendors it reached.
+- **Saved vendors** (`/vendors/saved`, heart on cards and profiles): private shortlist.
+- **Reports**: anyone signed in can flag a vendor, request, review or chat they can see (`POST /reports`; reasons: off-platform dealing, fake, abusive, spam, unsafe, other). Admins work a queue in Marketplace > Reports: look at the thing (chat messages are readable only through a report, and that is audited), then resolve or dismiss, optionally hiding or blocking the vendor, hiding a review or closing a request in the same step. The reporter is told it was looked at.
+- **Admin Requests tab**: list/search all requests with bid counts; close one with a reason (poster and bidders are told).
+- **Booking detail and receipt** (`/bookings/:id`, `/vendor/bookings/:id`): the booking card, a timeline built from the audit log, payments (customer) or payout (vendor), and a numbered receipt (`EK-<year>-<id>`; a record of payment, not a tax invoice).
+- **How it works** (`/vendors/how-it-works`): customer-facing explainer and FAQ. Slugs `join`, `saved`, `how-it-works`, `me`, `categories` are reserved.
+- Test: `test/api-smoke-extras.mjs` (104 checks).
+
+## Customer dashboard and demo data (phase 9)
+
+- **Customer area** (`features/customer/*`, shell `CustomerLayout`, same look as the vendor dashboard: sidebar on desktop, tab bar on phones): `/home` (Overview), `/requests` (requests and quotes), `/bookings`, `/messages`, `/vendors/saved`, `/notifications`. A signed-in person with no organization, no vendor profile and no event registrations lands on `/home` after login; the header shows "My dashboard" with the unread count.
+- **Overview** answers "what do I need to do?": a to-do list (pay, answer an offer, confirm finished work, compare quotes, bidding ended so choose within 3 days, review, unread chats), numbers (open requests, quotes received, upcoming bookings, unread), requests with their quotes, active bookings, recent messages, saved vendors. A brand-new customer sees a three-step "Getting started".
+- **Requests and quotes**: filter by Open / Awarded / Closed; each quote card now shows the vendor's rating, review count and a profile link; a request with no vendor covering its area says so.
+- **Messages**: search by name, All / Unread filter, the booking panel in a chat collapses (closed by default on phones), message box sized to the new shell.
+- **Top rated** in the directory ranks by a smoothed score (average pulled towards 4.0 until a vendor has about 3 reviews), so one 5-star review does not beat a long record. Unrated vendors come last.
+- **Demo data**: `npm run prisma:seed:vendors` (10 vendors: live, hidden, awaiting approval), then with the backend running `npm run prisma:seed:marketplace` (add `-- --reset` to rebuild). It goes through the real API and switches the marketplace and payments on. Everyone signs in with `EventKarwalo@123`: customers `asha@` (quotes, an unpaid booking, an offer to answer, a finished job, unread chats), `rohit@` (a dispute, requests with no bids), `neha@` (brand new), `priya@ vikas@ sana@ arjun@` (reviewers); vendors `lens@` (busiest), `groove@`, `nightowl@`, `spice@` (no payout details yet), `banyan@`, `glow@`, `petals@`, `beats@`, `pending@` (waiting for approval); all `@customers.dev` or `@vendors.dev`. The login screen has chips for Customer, New customer, Vendor and Vendor (caterer).
+- Test: `test/api-smoke-demo.mjs` (32 checks) verifies each promised state through the API and passes quietly if the demo data is not loaded.
+
 ## Not built yet (the next phases)
 
 Push notifications, export of analytics, response-time and repeat-customer figures, a real payment gateway, a tried-and-tested production email provider.

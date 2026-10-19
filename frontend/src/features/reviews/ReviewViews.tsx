@@ -10,6 +10,7 @@ import { apiMessage } from '@/features/vendors/vendor-ui';
 import { cn } from '@/lib/utils';
 import { useAdminReviews, useHideReview, usePublicReviews, useReceivedReviews, useReplyToReview, type PublicReview } from './reviews.api';
 import { Stars } from './Stars';
+import { ReportButton } from '@/features/vendors/vendor-extras-ui';
 
 function ReviewItem({ r, vendorName, extra }: { r: PublicReview; vendorName?: string; extra?: React.ReactNode }) {
   return (
@@ -21,6 +22,7 @@ function ReviewItem({ r, vendorName, extra }: { r: PublicReview; vendorName?: st
         <span className="inline-flex items-center gap-1 text-xs text-success"><BadgeCheck className="size-3.5" />Booked on Event Karwalo</span>
       </div>
       {r.comment && <p className="mt-2 whitespace-pre-line text-sm">{r.comment}</p>}
+      <div className="mt-2 text-right"><ReportButton targetType="REVIEW" target={r.id} title="Report this review" label="Report" /></div>
       {r.vendorReply && (
         <div className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-sm">
           <p className="text-xs font-semibold">Reply from {vendorName ?? 'the vendor'}</p>

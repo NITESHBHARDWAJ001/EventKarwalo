@@ -3,11 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Lock, Send } from 'lucide-react';
 import { EmptyState, ErrorState } from '@/components/states';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { BookingCard } from '@/features/bookings/BookingCard';
 import { OfferDialog } from '@/features/bookings/OfferDialog';
-import { apiMessage, VendorAvatar } from '@/features/vendors/vendor-ui';
+import { apiMessage, rupees, VendorAvatar } from '@/features/vendors/vendor-ui';
+import { STATUS_TEXT } from '@/features/bookings/bookings.api';
+import { ReportButton } from '@/features/vendors/vendor-extras-ui';
 import { useConversations, useSendMessage, useThread, type ChatSide, type ConversationItem } from './chat.api';
 
 const time = (iso: string) => {
@@ -17,9 +20,24 @@ const time = (iso: string) => {
 };
 
 function ThreadList({ items, activeId, base }: { items: ConversationItem[]; activeId?: string; base: string }) {
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [q, setQ] = useState('');
+  const unread = items.filter((c) => c.unread).length;
+  const shown = items.filter((c) => (!unreadOnly || c.unread) && (!q.trim() || c.with.name.toLowerCase().includes(q.trim().toLowerCase())));
   return (
+    <>
+      <div className="sticky top-0 z-10 space-y-2 border-b bg-card p-3">
+        <Input aria-label="Search conversations" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} className="h-8" />
+        <div className="flex gap-1.5 text-xs" role="tablist" aria-label="Filter conversations">
+          {([[false, `All (${items.length})`], [true, `Unread (${unread})`]] as const).map(([v, label]) => (
+            <button key={String(v)} type="button" role="tab" aria-selected={unreadOnly === v} onClick={() => setUnreadOnly(v)}
+              className={cn('rounded-full border px-2.5 py-1 font-medium', unreadOnly === v ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {shown.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">{unreadOnly ? 'No unread conversations.' : 'No conversations match.'}</p>}
     <ul className="divide-y">
-      {items.map((c) => (
+      {shown.map((c) => (
         <li key={c.id}>
           <Link to={`${base}/${c.id}`} className={cn('flex items-center gap-3 px-4 py-3 hover:bg-muted/60', c.id === activeId && 'bg-primary/5')}>
             <VendorAvatar name={c.with.name} logoUrl={c.with.logoUrl} className="size-10 text-base" />
@@ -37,6 +55,7 @@ function ThreadList({ items, activeId, base }: { items: ConversationItem[]; acti
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -74,6 +93,7 @@ function ThreadView({ id, base }: { id: string; base: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [offering, setOffering] = useState(false);
+  const [showBookings, setShowBookings] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
   const count = data?.messages.length ?? 0;
 
   // Follow new messages, unless the reader has scrolled up to re-read something.
@@ -94,12 +114,17 @@ function ThreadView({ id, base }: { id: string; base: string }) {
           <p className="truncate text-sm font-semibold">{data.with.name}</p>
           {data.with.slug && <Link to={`/vendors/${data.with.slug}`} className="text-xs text-primary hover:underline">View profile</Link>}
         </div>
+        <ReportButton targetType="CONVERSATION" target={id} title="Report this conversation" label="Report" />
         {data.role === 'vendor' && !data.closed && <Button size="sm" variant="outline" onClick={() => setOffering(true)}>Make an offer</Button>}
       </header>
       <p className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground"><Lock className="size-3.5 shrink-0 text-primary" />Keep chat, quotes and payment on Event Karwalo. Phone numbers, links and payment details can't be shared here.</p>
       {open.length > 0 && (
-        <div className="max-h-64 shrink-0 space-y-2 overflow-y-auto border-b bg-muted/20 p-3">
-          {open.map((b) => <BookingCard key={b.id} b={b} payments={data.payments} compact />)}
+        <div className="shrink-0 border-b bg-muted/20">
+          <button type="button" onClick={() => setShowBookings((v) => !v)} aria-expanded={showBookings} className="flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm">
+            <span className="min-w-0 truncate"><strong>{open.length === 1 ? open[0]!.title : `${open.length} bookings`}</strong><span className="text-muted-foreground"> · {open.length === 1 ? `${rupees(open[0]!.amount)} · ${STATUS_TEXT[open[0]!.status]}` : 'with this vendor'}</span></span>
+            <span className="shrink-0 text-xs font-medium text-primary">{showBookings ? 'Hide' : 'Show'}</span>
+          </button>
+          {showBookings && <div className="max-h-64 space-y-2 overflow-y-auto px-3 pb-3">{open.map((b) => <BookingCard key={b.id} b={b} payments={data.payments} compact />)}</div>}
         </div>
       )}
       <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4" aria-live="polite">
@@ -131,7 +156,7 @@ export function MessagesView({ side, base }: { side: ChatSide; base: string }) {
   }, [conversationId, list.data, base, navigate]);
 
   return (
-    <div className="grid h-[calc(100dvh-14rem)] min-h-[28rem] overflow-hidden rounded-xl border bg-card shadow-sm lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="grid h-[calc(100dvh-17rem)] min-h-[26rem] overflow-hidden lg:h-[calc(100dvh-13rem)] rounded-xl border bg-card shadow-sm lg:grid-cols-[20rem_minmax(0,1fr)]">
       <aside className={cn('min-h-0 overflow-y-auto border-r', conversationId && 'hidden lg:block')}>
         {list.isPending && <div className="space-y-3 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>}
         {list.isError && <ErrorState message="We couldn't load your messages." onRetry={() => void list.refetch()} />}
@@ -150,7 +175,7 @@ export function MessagesView({ side, base }: { side: ChatSide; base: string }) {
 
 export function CustomerMessagesPage() {
   return (
-    <div className="mx-auto max-w-6xl px-5 py-8">
+    <div className="max-w-6xl">
       <h1 className="mb-5 font-heading text-3xl font-semibold">Messages</h1>
       <MessagesView side="customer" base="/messages" />
     </div>

@@ -60,21 +60,9 @@ const routes: RouteObject[] = [
       { path: '/events', ...page(() => import('@/features/marketing/EventsDirectoryPage'), 'EventsDirectoryPage') },
       { path: '/organizations', ...page(() => import('@/features/marketing/OrganizationPages'), 'OrganizationsDirectoryPage') },
       { path: '/vendors', ...page(() => import('@/features/vendors/VendorDirectoryPage'), 'VendorDirectoryPage') },
+      { path: '/vendors/how-it-works', ...page(() => import('@/features/vendors/VendorHowItWorksPage'), 'VendorHowItWorksPage') },
       { path: '/vendors/join', ...page(() => import('@/features/vendors/VendorJoinPage'), 'VendorJoinPage') },
       { path: '/vendors/:slug', ...page(() => import('@/features/vendors/VendorProfilePage'), 'VendorProfilePage') },
-      // Customer inbox: needs a login, but keeps the public header.
-      {
-        element: <RequireAuth />,
-        children: [
-          { path: '/messages', ...page(() => import('@/features/chat/ChatPages'), 'CustomerMessagesPage') },
-          { path: '/notifications', ...page(() => import('@/features/notifications/NotificationViews'), 'CustomerNotificationsPage') },
-          { path: '/bookings', ...page(() => import('@/features/bookings/BookingPages'), 'CustomerBookingsPage') },
-          { path: '/requests', ...page(() => import('@/features/requests/RequestPages'), 'MyRequestsPage') },
-          { path: '/requests/new', ...page(() => import('@/features/requests/RequestPages'), 'NewRequestPage') },
-          { path: '/requests/:id', ...page(() => import('@/features/requests/RequestPages'), 'RequestDetailPage') },
-          { path: '/messages/:conversationId', ...page(() => import('@/features/chat/ChatPages'), 'CustomerMessagesPage') },
-        ],
-      },
       { path: '/organizations/:slug', ...page(() => import('@/features/marketing/OrganizationPages'), 'OrganizationProfilePage') },
       { path: '/about', ...page(() => import('@/features/marketing/MarketingPages'), 'AboutPage') },
       { path: '/faq', ...page(() => import('@/features/marketing/MarketingPages'), 'FaqPage') },
@@ -84,11 +72,29 @@ const routes: RouteObject[] = [
   },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', ...page(() => import('@/features/auth/RegisterPage'), 'RegisterPage') },
+  // The page builder's live canvas: runs inside the builder's iframe and gets its data by message (no account needed here).
+  { path: '/builder-frame', ...page(() => import('@/features/public-page/editor/BuilderFrame'), 'BuilderFrame') },
   // Public event microsite: no account, no dashboard shell.
   { path: '/e/:slug', ...page(() => import('@/features/public-event/PublicEventPage'), 'PublicEventPage') },
   { path: '/e/:slug/registration/:ref', ...page(() => import('@/features/portal/PortalPages'), 'GuestPortalPage') },
   { path: '/f/:code', ...page(() => import('@/features/public-form/PublicFormPage'), 'PublicFormPage') },
   { path: '/verify/:code', ...page(() => import('@/features/public-event/CertificateVerifyPage'), 'CertificateVerifyPage') },
+  // The customer's own area (requests and quotes, bookings, messages, saved vendors). Needs a login and the marketplace to be on.
+  {
+    lazy: async () => ({ Component: (await import('@/features/customer/CustomerLayout')).CustomerLayout }),
+    children: [
+      { path: '/home', ...page(() => import('@/features/customer/CustomerHomePage'), 'CustomerHomePage') },
+      { path: '/messages', ...page(() => import('@/features/chat/ChatPages'), 'CustomerMessagesPage') },
+      { path: '/notifications', ...page(() => import('@/features/notifications/NotificationViews'), 'CustomerNotificationsPage') },
+      { path: '/bookings', ...page(() => import('@/features/bookings/BookingPages'), 'CustomerBookingsPage') },
+      { path: '/bookings/:id', ...page(() => import('@/features/bookings/BookingDetailPage'), 'BookingDetailPage') },
+      { path: '/vendors/saved', ...page(() => import('@/features/vendors/SavedVendorsPage'), 'SavedVendorsPage') },
+      { path: '/requests', ...page(() => import('@/features/requests/RequestPages'), 'MyRequestsPage') },
+      { path: '/requests/new', ...page(() => import('@/features/requests/RequestPages'), 'NewRequestPage') },
+      { path: '/requests/:id', ...page(() => import('@/features/requests/RequestPages'), 'RequestDetailPage') },
+      { path: '/messages/:conversationId', ...page(() => import('@/features/chat/ChatPages'), 'CustomerMessagesPage') },
+    ],
+  },
   {
     element: <RequireAuth />,
     children: [
@@ -111,6 +117,10 @@ const routes: RouteObject[] = [
           { index: true, ...page(() => import('@/features/vendors/dashboard/VendorPages'), 'VendorOverviewPage') },
           { path: 'notifications', ...page(() => import('@/features/notifications/NotificationViews'), 'VendorNotificationsPage') },
           { path: 'bookings', ...page(() => import('@/features/bookings/BookingPages'), 'VendorBookingsPage') },
+          { path: 'bookings/:id', ...page(() => import('@/features/bookings/BookingDetailPage'), 'BookingDetailPage') },
+          { path: 'earnings', ...page(() => import('@/features/vendors/dashboard/VendorMoneyPages'), 'VendorEarningsPage') },
+          { path: 'availability', ...page(() => import('@/features/vendors/dashboard/VendorAvailabilityPage'), 'VendorAvailabilityPage') },
+          { path: 'preview', ...page(() => import('@/features/vendors/dashboard/VendorPreviewPage'), 'VendorPreviewPage') },
           { path: 'reviews', ...page(() => import('@/features/reviews/ReviewViews'), 'VendorReviewsPage') },
           { path: 'leads', ...page(() => import('@/features/vendors/dashboard/LeadPages'), 'VendorLeadsPage') },
           { path: 'leads/:id', ...page(() => import('@/features/vendors/dashboard/LeadPages'), 'VendorLeadDetailPage') },
@@ -124,6 +134,8 @@ const routes: RouteObject[] = [
       },
       { path: '/account', ...page(() => import('@/pages/AccountPage'), 'AccountPage') },
       // Full-width preview of the public page (outside the admin shell).
+      // The full-screen page builder (outside the admin shell, so it can use the whole window).
+      { path: '/o/:orgSlug/events/:eventId/builder', ...page(() => import('@/features/public-page/editor/PageBuilder'), 'PageBuilder') },
       { path: '/o/:orgSlug/events/:eventId/preview', ...page(() => import('@/features/public-page/PreviewPage'), 'PreviewPage') },
       {
         path: '/o/:orgSlug',
@@ -167,6 +179,7 @@ const routes: RouteObject[] = [
           { path: 'activity', ...page(() => import('@/pages/ActivityPage'), 'ActivityPage') },
           { path: 'settings', ...page(() => import('@/pages/OrgSettingsPage'), 'OrgSettingsPage') },
           { path: 'marketplace', ...page(() => import('@/features/vendors/admin/MarketplaceAdminPage'), 'MarketplaceAdminPage') },
+          { path: 'marketplace/vendors/:id/preview', ...page(() => import('@/features/vendors/admin/AdminVendorPreviewPage'), 'AdminVendorPreviewPage') },
           { path: 'platform', ...page(() => import('@/pages/PlatformAdminPage'), 'PlatformAdminPage') },
         ],
       },

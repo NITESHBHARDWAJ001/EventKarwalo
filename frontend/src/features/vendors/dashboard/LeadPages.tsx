@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { apiMessage, rupees } from '../vendor-ui';
 import { useVendor } from './VendorLayout';
 import { useSavedFlash } from './vendor-dashboard-ui';
+import { ReportButton } from '../vendor-extras-ui';
 
 const competitionText = (c: Competition) => c.count === 0 ? 'No bids yet' : `${c.count} bid${c.count === 1 ? '' : 's'}${c.min != null && c.max != null ? ` · ${c.min === c.max ? rupees(c.min) : `${rupees(c.min)} – ${rupees(c.max)}`}` : ''}`;
 
@@ -120,6 +121,7 @@ export function VendorLeadDetailPage() {
         {l.guestCount != null && <li className="flex items-center gap-1.5"><Users className="size-4" />{l.guestCount} guests</li>}
         <li>{l.category.name} · Budget {budgetText(l.budgetMin, l.budgetMax)}</li>
         <li>Posted by {l.postedBy}</li>
+        <li><ReportButton targetType="REQUIREMENT" target={id} title="Report this request" label="Report this request" /></li>
       </ul>
       {l.details && <p className="mt-4 max-w-prose whitespace-pre-line text-sm">{l.details}</p>}
 

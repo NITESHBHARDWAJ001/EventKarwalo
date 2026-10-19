@@ -120,7 +120,9 @@ export function VendorDirectoryPage() {
           )}
         </div>
 
-        <aside className="mt-14 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-6 shadow-sm">
+        <p className="mt-10 text-center text-sm text-muted-foreground">New here? <Link to="/vendors/how-it-works" className="font-medium text-primary hover:underline">See how hiring a vendor works</Link> · <Link to="/vendors/saved" className="font-medium text-primary hover:underline">Your saved vendors</Link></p>
+
+        <aside className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-6 shadow-sm">
           <div>
             <h2 className="font-heading text-xl font-semibold">Not sure who to pick?</h2>
             <p className="mt-1 max-w-xl text-sm text-muted-foreground">Post what you need and let matching vendors near you send their price. Compare and choose.</p>

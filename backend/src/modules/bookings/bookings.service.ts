@@ -7,6 +7,7 @@ import { inr, notify, notifyMany, platformAdminIds } from '../notifications/noti
 import { addStrike, recentStrikes } from '../vendors/strikes';
 import { commissionBpsFor, splitAmount } from './commission';
 import { getProvider, paymentStatus, requireProvider } from './payments';
+import { hasPayoutAccount } from '../vendors/payout-account.service';
 import {
   AUTO_COMPLETE_DAYS, FREE_CANCEL_DAYS, OFFER_VALID_DAYS, PAY_WITHIN_HOURS, REVIEW_WINDOW_DAYS, VENDOR_STRIKE_LIMIT, VENDOR_STRIKE_WINDOW_DAYS,
   type offerSchema,
@@ -174,12 +175,22 @@ async function refundPayments(bookingId: string) {
   }
 }
 
+/** If the vendor has not said where to send money, ask (at most once a week). */
+async function remindPayoutDetails(vendorId: string) {
+  if (await hasPayoutAccount(vendorId)) return;
+  const owner = await prisma.vendorProfile.findUnique({ where: { id: vendorId }, select: { ownerId: true } });
+  if (!owner) return;
+  const recent = await prisma.notification.findFirst({ where: { userId: owner.ownerId, type: 'PAYOUT_DETAILS_NEEDED', createdAt: { gte: new Date(Date.now() - 7 * DAY) } }, select: { id: true } });
+  if (!recent) await notify(owner.ownerId, { type: 'PAYOUT_DETAILS_NEEDED', title: 'Add your payout details to get paid', body: 'A job was completed but we do not know where to send the money yet.', url: '/vendor/earnings', email: true });
+}
+
 /** The money goes to the vendor (minus commission): record what the platform now owes them. */
 async function releaseToVendor(b: Pick<Booking, 'id' | 'vendorId' | 'vendorAmount'>) {
   await prisma.$transaction([
     prisma.booking.update({ where: { id: b.id }, data: { status: 'COMPLETED', completedAt: new Date() } }),
     prisma.payout.upsert({ where: { bookingId: b.id }, update: {}, create: { bookingId: b.id, vendorId: b.vendorId, amount: b.vendorAmount } }),
   ]);
+  await remindPayoutDetails(b.vendorId);
 }
 
 export async function complete(userId: string, id: string) {
@@ -271,6 +282,7 @@ export async function sweepBookings(now = new Date()) {
     const claimed = await prisma.booking.updateMany({ where: { id: d.id, status: 'PAID' }, data: { status: 'COMPLETED', completedAt: now } });
     if (claimed.count) {
       await prisma.payout.upsert({ where: { bookingId: d.id }, update: {}, create: { bookingId: d.id, vendorId: d.vendorId, amount: d.vendorAmount } });
+      await remindPayoutDetails(d.vendorId);
       await audit({ action: 'booking.auto_completed', entity: 'Booking', entityId: d.id });
       await notify(d.vendor.ownerId, { type: 'BOOKING_COMPLETED', title: `${d.title} was completed automatically`, body: `${inr(d.vendorAmount)} will be paid out to you.`, url: '/vendor/bookings', email: true });
       await notify(d.customerId, { type: 'BOOKING_COMPLETED', title: `${d.title} was completed`, body: 'You can now leave a review.', url: '/bookings' });
@@ -305,7 +317,7 @@ export async function adminResolve(adminId: string, id: string, action: 'RELEASE
     await prisma.booking.update({ where: { id }, data: { status: 'CANCELLED', cancelledBy: 'admin', cancelReason: note ?? 'Refunded after a dispute', expiresAt: null } });
     await refundPayments(id);
   }
-  await audit({ actorId: adminId, action: `booking.dispute_${action.toLowerCase()}d`, entity: 'Booking', entityId: id, metadata: { note: note ?? null } });
+  await audit({ actorId: adminId, action: action === 'RELEASE' ? 'booking.dispute_released' : 'booking.dispute_refunded', entity: 'Booking', entityId: id, metadata: { note: note ?? null } });
   const outcome = action === 'RELEASE' ? 'The money was released to the vendor.' : 'The customer was refunded.';
   await notify(b.customerId, { type: 'DISPUTE_RESOLVED', title: `Dispute decided: ${b.title}`, body: outcome, url: '/bookings', email: true });
   await notify(b.vendor.ownerId, { type: 'DISPUTE_RESOLVED', title: `Dispute decided: ${b.title}`, body: outcome, url: '/vendor/bookings', email: true });
@@ -341,5 +353,45 @@ export async function adminFinance() {
     heldInEscrow: held, disputedAmount: disputed, completedVolume: completedGross, commissionEarned: earned,
     payoutsPending: pendingPayouts._sum.amount ?? 0, payoutsPaid: paidPayouts._sum.amount ?? 0,
     counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
+  };
+}
+
+
+// ------------------------------------------------------------------ one booking: detail, receipt and timeline
+
+const TIMELINE: Record<string, string> = {
+  'booking.offered': 'Offer sent', 'booking.created_from_bid': 'Bid accepted. Booking created', 'booking.accepted': 'Offer accepted',
+  'booking.declined': 'Offer declined', 'booking.offer_withdrawn': 'Offer withdrawn', 'booking.paid': 'Payment received and held by Event Karwalo',
+  'booking.completed': 'Work confirmed complete', 'booking.auto_completed': 'Completed automatically after the event',
+  'booking.expired_unpaid': 'Cancelled: not paid in time', 'booking.disputed': 'A problem was reported',
+  'booking.dispute_released': 'Dispute decided: money released to the vendor', 'booking.dispute_refunded': 'Dispute decided: customer refunded',
+};
+
+export async function getOne(userId: string, id: string) {
+  const { b, role } = await mine(userId, id);
+  const [events, payments, payout] = await Promise.all([
+    prisma.auditLog.findMany({ where: { entity: 'Booking', entityId: id }, orderBy: { createdAt: 'asc' }, select: { action: true, createdAt: true, metadata: true } }),
+    role === 'customer' ? prisma.payment.findMany({ where: { bookingId: id }, orderBy: { createdAt: 'asc' }, select: { amount: true, status: true, provider: true, createdAt: true } }) : Promise.resolve([]),
+    role === 'vendor' ? prisma.payout.findUnique({ where: { bookingId: id }, select: { amount: true, status: true, reference: true, paidAt: true } }) : Promise.resolve(null),
+  ]);
+  const timeline = events.flatMap((e) => {
+    if (e.action === 'booking.cancelled') {
+      const by = (e.metadata as { by?: string } | null)?.by;
+      return [{ at: e.createdAt, label: `Cancelled by the ${by === 'vendor' ? 'vendor' : 'customer'}` }];
+    }
+    return TIMELINE[e.action] ? [{ at: e.createdAt, label: TIMELINE[e.action]! }] : [];
+  });
+  const paid = payments.find((p) => p.status === 'SUCCEEDED' || p.status === 'REFUNDED');
+  const issued = ['PAID', 'COMPLETED', 'DISPUTED'].includes(b.status) || (b.status === 'CANCELLED' && payments.some((p) => p.status === 'REFUNDED'));
+  return {
+    booking: bookingView(b, role),
+    timeline,
+    ...(role === 'customer' ? { payments } : { payout }),
+    receipt: issued ? {
+      number: `EK-${b.createdAt.getFullYear()}-${b.id.slice(-6).toUpperCase()}`,
+      customer: b.customer.name, vendor: b.vendor.businessName, title: b.title, amount: b.amount, eventDate: b.eventDate,
+      paidAt: paid?.createdAt ?? null, refunded: payments.some((p) => p.status === 'REFUNDED'),
+      ...(role === 'vendor' ? { platformFee: b.commissionAmount, youReceive: b.vendorAmount } : {}),
+    } : null,
   };
 }

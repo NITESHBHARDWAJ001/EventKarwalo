@@ -23,6 +23,7 @@ const id = (req: { params: Record<string, unknown> }) => req.params.conversation
 chatRouter.get('/', handler(async (req, res) => { res.json(await chat.list(req.user!.id, as.parse(req.query.as))); }));
 chatRouter.get('/unread', handler(async (req, res) => { res.json(await chat.unreadCount(req.user!.id)); }));
 chatRouter.post('/', sendLimiter, handler(async (req, res) => { res.status(201).json(await chat.start(req.user!.id, chat.startSchema.parse(req.body))); }));
+chatRouter.post('/package-request', sendLimiter, handler(async (req, res) => { res.status(201).json(await chat.requestPackage(req.user!.id, chat.packageRequestSchema.parse(req.body))); }));
 chatRouter.get('/:conversationId', handler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(await chat.open(req.user!.id, id(req), z.string().max(40).optional().parse(req.query.after)));

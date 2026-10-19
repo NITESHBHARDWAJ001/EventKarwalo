@@ -16,6 +16,7 @@ import { paymentStatus } from '../bookings/payments';
 import * as reviewSvc from '../reviews/reviews.service';
 import { notify } from '../notifications/notifications.service';
 import { marketplaceAnalytics, analyticsToCsv } from '../marketplace/analytics.service';
+import { adminExtrasRouter } from '../marketplace/admin-extras.routes';
 import * as svc from './vendors.service';
 import * as pub from './public-vendors.service';
 import * as s from './vendor.schemas';
@@ -55,10 +56,11 @@ vendorsRouter.put('/me/areas', handler(async (req, res) => { res.json({ areas: a
  */
 export const marketplaceAdminRouter = Router();
 const manage = requirePermission(P.PLATFORM_MANAGE);
+marketplaceAdminRouter.use(adminExtrasRouter);
 
 marketplaceAdminRouter.get('/', manage, handler(async (_req, res) => {
-  const [flags, byStatus] = await Promise.all([resolveFeatureFlags({}), prisma.vendorProfile.groupBy({ by: ['status'], _count: true })]);
-  res.json({ enabled: flags.marketplace_enabled, counts: Object.fromEntries(byStatus.map((r) => [r.status, r._count])) });
+  const [flags, byStatus, reportsOpen] = await Promise.all([resolveFeatureFlags({}), prisma.vendorProfile.groupBy({ by: ['status'], _count: true }), prisma.report.count({ where: { status: 'OPEN' } })]);
+  res.json({ enabled: flags.marketplace_enabled, counts: Object.fromEntries(byStatus.map((r) => [r.status, r._count])), reportsOpen });
 }));
 
 marketplaceAdminRouter.put('/', manage, handler(async (req, res) => {
@@ -77,13 +79,19 @@ marketplaceAdminRouter.get('/vendors', manage, handler(async (req, res) => {
     orderBy: [{ createdAt: 'desc' }],
     take: 200,
     select: {
-      id: true, businessName: true, slug: true, status: true, verified: true, statusNote: true, city: true, createdAt: true, tagline: true, about: true, commissionBps: true,
+      id: true, businessName: true, slug: true, status: true, verified: true, statusNote: true, city: true, createdAt: true, tagline: true, about: true, commissionBps: true, logoUrl: true, coverUrl: true, priceFrom: true,
       owner: { select: { name: true, email: true } },
       categories: { select: { category: { select: { name: true } } } },
       _count: { select: { portfolio: true, packages: true, areas: true, contactFlags: true, conversations: true } },
     },
   });
-  res.json({ vendors: vendors.map(({ categories, ...v }) => ({ ...v, categories: categories.map((c) => c.category.name) })) });
+  res.json({
+    vendors: vendors.map(({ categories, logoUrl, coverUrl, priceFrom, ...v }) => ({
+      ...v, categories: categories.map((c) => c.category.name),
+      /** How many of the 5 things that make a profile worth opening are done (about text, logo and cover, 3 photos, rates or a package, areas). */
+      completeness: [Boolean(v.about && v.about.length >= 40), Boolean(logoUrl && coverUrl), v._count.portfolio >= 3, priceFrom != null || v._count.packages > 0, v._count.areas > 0].filter(Boolean).length,
+    })),
+  });
 }));
 
 marketplaceAdminRouter.patch('/vendors/:vendorId', manage, handler(async (req, res) => {

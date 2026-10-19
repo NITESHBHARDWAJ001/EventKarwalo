@@ -132,11 +132,13 @@ export const vendorUploader: UploadFn = (file) => uploadViaSigner('/vendors/me/u
 export interface AdminVendor {
   id: string; businessName: string; slug: string; status: VendorStatus; verified: boolean; statusNote: string | null; city: string | null; createdAt: string;
   tagline: string | null; about: string | null; commissionBps: number | null; owner: { name: string; email: string }; categories: string[]; _count: { portfolio: number; packages: number; areas: number };
+  /** How many of the 5 things that make a profile worth opening are done. */
+  completeness: number;
 }
 
 export const useMarketplaceAdmin = () => useQuery({
   queryKey: ['marketplace-admin'],
-  queryFn: () => api<{ enabled: boolean; counts: Partial<Record<VendorStatus, number>> }>('/platform/marketplace'),
+  queryFn: () => api<{ enabled: boolean; counts: Partial<Record<VendorStatus, number>>; reportsOpen?: number }>('/platform/marketplace'),
 });
 export const useAdminVendors = (status: VendorStatus | '', q: string) => useQuery({
   queryKey: ['marketplace-admin', 'vendors', status, q],

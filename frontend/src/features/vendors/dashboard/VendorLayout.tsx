@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, ExternalLink, Images, Inbox, LayoutDashboard, LogOut, MapPin, MessageSquare, Package, Star, UserRound } from 'lucide-react';
+import { CalendarCheck, CalendarOff, ExternalLink, Eye, Images, Inbox, LayoutDashboard, LogOut, MapPin, MessageSquare, Package, Star, UserRound, Wallet } from 'lucide-react';
 import { BrandMark } from '@/components/Brand';
 import { ErrorState, FullScreenLoader } from '@/components/states';
 import type { NavItem } from '@/config/navigation';
@@ -17,6 +17,8 @@ export const VENDOR_NAV: NavItem[] = [
   { id: 'leads', label: 'Leads', to: '/vendor/leads', icon: Inbox },
   { id: 'bookings', label: 'Bookings', to: '/vendor/bookings', icon: CalendarCheck },
   { id: 'messages', label: 'Messages', to: '/vendor/messages', icon: MessageSquare },
+  { id: 'earnings', label: 'Earnings', to: '/vendor/earnings', icon: Wallet },
+  { id: 'availability', label: 'Availability', short: 'Calendar', to: '/vendor/availability', icon: CalendarOff },
   { id: 'reviews', label: 'Reviews', to: '/vendor/reviews', icon: Star },
   { id: 'profile', label: 'Profile', to: '/vendor/profile', icon: UserRound },
   { id: 'photos', label: 'Photos', to: '/vendor/photos', icon: Images },
@@ -65,6 +67,7 @@ export function VendorLayout() {
                 <Icon className="size-[18px]" />{label}
               </NavLink>
             ))}
+            <Link to="/vendor/preview" className="mt-3 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"><Eye className="size-[18px]" />Preview my page</Link>
             {v.status === 'ACTIVE' && (
               <Link to={`/vendors/${v.slug}`} target="_blank" className="mt-3 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"><ExternalLink className="size-[18px]" />View public page</Link>
             )}

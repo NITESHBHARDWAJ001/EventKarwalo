@@ -6,12 +6,14 @@ import { audit } from '../audit/audit.service';
 import { inr, notify, notifyMany } from '../notifications/notifications.service';
 import { createFromBid } from '../bookings/bookings.service';
 import { addStrike, recentStrikes } from '../vendors/strikes';
+import { istDay } from '../vendors/availability.service';
 import {
-  GRACE_DAYS, MAX_OPEN_REQUESTS, MAX_REVISIONS, POSTING_PAUSE_DAYS, STRIKE_LIMIT, STRIKE_WINDOW_DAYS,
-  type acceptSchema, type bidSchema, type createRequirementSchema,
+  GRACE_DAYS, MAX_BIDDING_DAYS, MAX_OPEN_REQUESTS, MAX_REVISIONS, POSTING_PAUSE_DAYS, STRIKE_LIMIT, STRIKE_WINDOW_DAYS,
+  type acceptSchema, type bidSchema, type createRequirementSchema, type updateRequirementSchema,
 } from './requirements.schemas';
 
 const DAY = 86_400_000;
+const IST_MS = 5.5 * 3_600_000;
 
 // ------------------------------------------------------------------ housekeeping
 
@@ -58,14 +60,18 @@ async function bidderOwners(requirementId: string) {
 }
 
 /** Tell the vendors who offer this service in this area that a new request is waiting. */
-async function notifyMatchingVendors(posterId: string, requirementId: string, r: { categoryId: string; pinCode: string; title: string; city?: string | null }) {
-  const vendors = await prisma.vendorProfile.findMany({
-    where: {
-      status: 'ACTIVE', ownerId: { not: posterId }, categories: { some: { categoryId: r.categoryId } },
-      OR: [{ areas: { some: { pinCode: { in: [r.pinCode, r.pinCode.slice(0, 3)] } } } }, { basePinCode: r.pinCode }],
-    },
-    select: { ownerId: true }, take: 100,
-  });
+/** The vendors who would be shown a request for this service, place and day. */
+export function matchingVendors(categoryId: string, pinCode: string, eventDate: Date | undefined, excludeOwnerId?: string): Prisma.VendorProfileWhereInput {
+  return {
+    status: 'ACTIVE', ...(excludeOwnerId ? { ownerId: { not: excludeOwnerId } } : {}), categories: { some: { categoryId } },
+    OR: [{ areas: { some: { pinCode: { in: [pinCode, pinCode.slice(0, 3)] } } } }, { basePinCode: pinCode }],
+    // Free that day: not blocked by the vendor, and no paid job already on it.
+    ...(eventDate ? { unavailable: { none: { date: istDay(eventDate) } }, bookings: { none: { status: 'PAID' as const, eventDate: { gte: new Date(istDay(eventDate).getTime() - IST_MS), lt: new Date(istDay(eventDate).getTime() + DAY - IST_MS) } } } } : {}),
+  };
+}
+
+async function notifyMatchingVendors(posterId: string, requirementId: string, r: { categoryId: string; pinCode: string; title: string; city?: string | null; eventDate: Date }) {
+  const vendors = await prisma.vendorProfile.findMany({ where: matchingVendors(r.categoryId, r.pinCode, r.eventDate, posterId), select: { ownerId: true }, take: 100 });
   await notifyMany(vendors.map((v) => v.ownerId), { type: 'NEW_LEAD', title: `New request near you: ${r.title}`, body: r.city ? `In ${r.city} (${r.pinCode}).` : `Pin code ${r.pinCode}.`, url: `/vendor/leads/${requirementId}`, email: true });
 }
 
@@ -120,14 +126,15 @@ export async function getMine(userId: string, id: string) {
         where: { status: { not: 'WITHDRAWN' } }, orderBy: [{ amount: 'asc' }, { createdAt: 'asc' }],
         select: {
           id: true, amount: true, note: true, status: true, updatedAt: true, _count: { select: { revisions: true } },
-          vendor: { select: { businessName: true, slug: true, logoUrl: true, verified: true, city: true } },
+          vendor: { select: { businessName: true, slug: true, logoUrl: true, verified: true, city: true, ratingAvg: true, ratingCount: true } },
         },
       },
     },
   });
   if (!r) throw HttpError.notFound();
   const { posterId: _p, bids, ...rest } = r;
-  return { requirement: { ...rest, bids: bids.map(({ _count, ...b }) => ({ ...b, revisions: Math.max(0, _count.revisions - 1) })) } };
+  const matchedVendors = await prisma.vendorProfile.count({ where: matchingVendors(r.categoryId, r.pinCode, r.eventDate, userId) });
+  return { requirement: { ...rest, matchedVendors, bids: bids.map(({ _count, ...b }) => ({ ...b, revisions: Math.max(0, _count.revisions - 1) })) } };
 }
 
 export async function accept(userId: string, id: string, input: z.infer<typeof acceptSchema>) {
@@ -178,7 +185,7 @@ export async function close(userId: string, id: string) {
 async function myVendor(userId: string) {
   const v = await prisma.vendorProfile.findUnique({
     where: { ownerId: userId },
-    select: { id: true, status: true, businessName: true, basePinCode: true, categories: { select: { categoryId: true } }, areas: { select: { pinCode: true } } },
+    select: { id: true, status: true, businessName: true, basePinCode: true, categories: { select: { categoryId: true } }, areas: { select: { pinCode: true } }, unavailable: { where: { date: { gte: istDay(new Date()) } }, select: { date: true } }, bookings: { where: { status: 'PAID', eventDate: { gte: new Date() } }, select: { eventDate: true } } },
   });
   if (!v) throw HttpError.notFound('You do not have a vendor profile yet');
   return v;
@@ -190,9 +197,14 @@ type Vendor = Awaited<ReturnType<typeof myVendor>>;
 function leadWhere(v: Vendor): Prisma.ServiceRequirementWhereInput {
   const exact = [...v.areas.map((a) => a.pinCode).filter((a) => a.length === 6), ...(v.basePinCode ? [v.basePinCode] : [])];
   const prefixes = v.areas.map((a) => a.pinCode).filter((a) => a.length === 3);
+  // A vendor who blocked the day of an event is not shown that request (the event date is noon in India, so a day is a 24-hour window).
+  // Days with a paid job count the same as days the vendor blocked.
+  const days = new Set([...v.unavailable.map((u) => u.date.getTime()), ...v.bookings.map((b) => istDay(b.eventDate).getTime())]);
+  const blocked = [...days].map((t) => ({ eventDate: { gte: new Date(t - IST_MS), lt: new Date(t + DAY - IST_MS) } }));
   return {
     categoryId: { in: v.categories.map((c) => c.categoryId) },
     OR: [{ pinCode: { in: exact } }, ...prefixes.map((p) => ({ pinCode: { startsWith: p } }))],
+    ...(blocked.length ? { NOT: { OR: blocked } } : {}),
   };
 }
 
@@ -294,4 +306,47 @@ export async function withdrawBid(userId: string, requirementId: string) {
   if (bid.status !== 'ACTIVE' || bid.requirement.status !== 'OPEN') throw HttpError.conflict('This bid can no longer be withdrawn');
   await prisma.bid.update({ where: { id: bid.id }, data: { status: 'WITHDRAWN' } });
   await audit({ actorId: userId, action: 'bid.withdrawn', entity: 'Bid', entityId: bid.id });
+}
+
+
+// ------------------------------------------------------------------ new: coverage hint and editing
+
+/** "How many vendors would see this?" Shown while posting, so nobody posts into an empty area without knowing. */
+export async function coverage(categoryId: string, pin: string, date?: Date) {
+  const [all, free] = await Promise.all([
+    prisma.vendorProfile.count({ where: matchingVendors(categoryId, pin, undefined) }),
+    date ? prisma.vendorProfile.count({ where: matchingVendors(categoryId, pin, date) }) : Promise.resolve(null),
+  ]);
+  return { vendors: all, availableOnDate: free };
+}
+
+/** Change what was asked: wording, budget, guests, or give vendors more time. Bidders are told, because their price may no longer fit. */
+export async function updateRequirement(userId: string, id: string, input: z.infer<typeof updateRequirementSchema>) {
+  const r = await prisma.serviceRequirement.findFirst({ where: { id, posterId: userId }, select: { id: true, title: true, status: true, eventDate: true, biddingEndsAt: true, budgetMin: true, budgetMax: true } });
+  if (!r) throw HttpError.notFound();
+  if (r.status !== 'OPEN') throw HttpError.conflict(`This request is already ${r.status.toLowerCase()}`);
+  const now = Date.now();
+  const changes: string[] = [];
+  const data: Prisma.ServiceRequirementUpdateInput = {};
+  if (input.title !== undefined && input.title !== r.title) { data.title = input.title; changes.push('the title'); }
+  if (input.details !== undefined) { data.details = input.details; changes.push('the details'); }
+  if (input.guestCount !== undefined) { data.guestCount = input.guestCount; changes.push('the guest count'); }
+  const min = input.budgetMin !== undefined ? input.budgetMin : r.budgetMin;
+  const max = input.budgetMax !== undefined ? input.budgetMax : r.budgetMax;
+  if (min != null && max != null && max < min) throw HttpError.badRequest('The top of the budget must not be below the start');
+  if (input.budgetMin !== undefined || input.budgetMax !== undefined) { data.budgetMin = min; data.budgetMax = max; changes.push('the budget'); }
+  if (input.biddingEndsAt !== undefined) {
+    const t = input.biddingEndsAt.getTime();
+    if (t < r.biddingEndsAt.getTime()) throw HttpError.badRequest('You can give vendors more time, but not less');
+    if (t > r.eventDate.getTime()) throw HttpError.badRequest('Bidding must end before the event');
+    if (t > now + MAX_BIDDING_DAYS * DAY) throw HttpError.badRequest(`Bidding can run for at most ${MAX_BIDDING_DAYS} days from now`);
+    if (t > r.biddingEndsAt.getTime()) { data.biddingEndsAt = input.biddingEndsAt; data.closedNotifiedAt = null; changes.push('the bidding deadline'); }
+  }
+  if (changes.length === 0) return { changed: false };
+  data.editedAt = new Date();
+  await prisma.serviceRequirement.update({ where: { id }, data });
+  const bidders = await bidderOwners(id);
+  await notifyMany(bidders, { type: 'REQUEST_UPDATED', title: `The customer changed ${changes.join(' and ')}: ${input.title ?? r.title}`, body: 'Have another look and update your bid if you want to.', url: `/vendor/leads/${id}` });
+  await audit({ actorId: userId, action: 'requirement.updated', entity: 'ServiceRequirement', entityId: id, metadata: { changes } });
+  return { changed: true };
 }

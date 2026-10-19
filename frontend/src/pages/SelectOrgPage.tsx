@@ -28,6 +28,8 @@ export function SelectOrgPage() {
   // A vendor with no organization lands on their dashboard, not an empty workspace picker.
   if (orgs.length === 0 && vendor && vendorsOn && !switching) return <Navigate to="/vendor" replace />;
   if (orgs.length === 0 && mine.data && mine.data.length > 0 && !switching) return <Navigate to="/me" replace />;
+  // Someone using the marketplace as a customer (no organization, not a vendor, no event registrations) lands on their dashboard.
+  if (orgs.length === 0 && !vendor && vendorsOn && mine.data && mine.data.length === 0 && !switching) return <Navigate to="/home" replace />;
   if (orgs.length === 1 && !switching) {
     return <Navigate to={`/o/${orgs[0]!.slug}/dashboard`} replace />;
   }
@@ -42,6 +44,7 @@ export function SelectOrgPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" render={<Link to="/me" />} nativeButton={false}>My events</Button>
+          {vendorsOn && <Button variant="outline" render={<Link to="/home" />} nativeButton={false}>Hiring</Button>}
           {vendorsOn && <Button variant="outline" render={<Link to={vendor ? '/vendor' : '/vendors/join'} />} nativeButton={false}>{vendor ? 'Vendor dashboard' : 'Become a vendor'}</Button>}
           {orgs.length > 0 && <Button variant="outline" onClick={() => setCreating(true)}><Plus /> New</Button>}
         </div>

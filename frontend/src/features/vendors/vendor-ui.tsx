@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import { cn } from '@/lib/utils';
 import { RatingBadge } from '@/features/reviews/Stars';
 import { PRICE_UNIT_LABEL, type PriceUnit, type VendorCardData } from './vendors.api';
+import { SaveHeart } from './vendor-extras-ui';
 
 const ICONS: Record<string, LucideIcon> = {
   camera: Camera, video: Video, utensils: Utensils, music: Music, flower: Flower2, building: Building2, sparkles: Sparkles,
@@ -51,6 +52,8 @@ export function VendorCard({ v, pin }: { v: VendorCardData; pin?: string }) {
   const price = priceText(v);
   const place = location(v);
   return (
+    <div className="relative h-full">
+    <SaveHeart slug={v.slug} label={false} className="absolute top-2.5 right-2.5 z-10 p-1.5" />
     <Link to={`/vendors/${v.slug}${/^\d{6}$/.test(pin ?? '') ? `?pin=${pin}` : ''}`} className="group flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md">
       <div className="relative aspect-[16/9] bg-muted">
         {(v.previewImageUrl ?? v.coverUrl)
@@ -75,5 +78,6 @@ export function VendorCard({ v, pin }: { v: VendorCardData; pin?: string }) {
         <p className={cn('mt-auto pt-4 text-sm font-medium', !price && 'text-muted-foreground')}>{price ?? 'Rates on request'}</p>
       </div>
     </Link>
+    </div>
   );
 }

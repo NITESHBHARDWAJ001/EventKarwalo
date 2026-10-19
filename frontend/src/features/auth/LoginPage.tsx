@@ -18,6 +18,10 @@ const DEMO_ACCOUNTS = [
   { label: 'Speaker', email: 'speaker@siet.edu' },
   { label: 'Participant', email: 'participant@siet.edu' },
   { label: 'Super admin', email: 'superadmin@eventkarwalo.dev' },
+  { label: 'Customer', email: 'asha@customers.dev' },
+  { label: 'New customer', email: 'neha@customers.dev' },
+  { label: 'Vendor', email: 'lens@vendors.dev' },
+  { label: 'Vendor (caterer)', email: 'spice@vendors.dev' },
 ];
 
 export function LoginPage() {

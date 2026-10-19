@@ -133,6 +133,10 @@ Per module (`forms_enabled`, `public_page_enabled`, ...), resolved platform → 
 - Phase 5 (2026-10-06): reviews (`modules/reviews`, `features/reviews`, migration `20261006100000_reviews`): completed-booking-only, one per booking, vendor reply once, admin hide/restore, cached rating on the vendor.
 - Phase 6 (2026-10-07): notifications (`modules/notifications`, `features/notifications`, migration `20261007100000_notifications`): in-app inbox + bell, email behind a provider interface (log in dev, resend written but untried, none in production), per-user email opt-out, throttled chat messages, "bidding closed" reminder. Earlier note that email was out of scope is superseded for the marketplace.
 - Phase 7 (2026-10-08): admin analytics (`modules/marketplace/analytics.service.ts`, `admin/AnalyticsAdmin.tsx`): KPIs, request-to-paid funnel, daily trends, supply/demand by service, uncovered pin-code areas, top vendors, leak watchlist. The Marketplace admin page is now tabbed.
+- Public page builder (2026-10-09): the event page is now an ordered list of blocks with per-block designs and looks, 5 content block types, 4 hero designs, 5 block-based templates and a full-screen visual editor (`features/public-page/editor/*`, canvas = iframe at `/builder-frame`). Config in `Event.publicConfig.blocks` (no migration; old pages derive blocks server-side). See `docs/public-page.md`.
+- Phase 8 (2026-10-18): vendor/bidding flow completion, see `docs/vendors.md` "Vendor flow completion": earnings + encrypted payout details (`PAYOUT_ENCRYPTION_KEY`), availability calendar (busy = blocked day or paid job, IST days), own/admin page preview, package requests, request edit/extend + coverage hint, saved vendors, reports queue, admin requests tab, booking detail + receipt, how-it-works page. Migration `20261018100000_marketplace_extras`; smoke test `api-smoke-extras.mjs`.
+- Platform admin home (2026-10-18): `/o/:org/platform` is now a control room: Overview (attention queues that link into the marketplace, platform numbers, sign-ups chart), Organizations (deactivate hides public pages only), People (deactivate blocks sign-in and ends sessions; not yourself), Switches (all 14 platform feature flags with plain-language hints; audited as `platform.flag_changed`), Activity (platform-wide audit log), plus the old Permissions / System roles / Appearance. Backend `modules/platform/platform-admin.service.ts`, routes under `/platform/*`; org dashboard shows a "Platform needs you" strip for super admins. Test `api-smoke-platform.mjs` (59).
+- Customer dashboard + demo marketplace data (2026-10-18): `/home` customer overview with a to-do list, new `CustomerLayout` around requests / bookings / messages / saved, quote cards with ratings, messages search + unread filter, smoothed top-rated sort. `npm run prisma:seed:marketplace` builds realistic activity through the real API (logins in `docs/vendors.md`); `api-smoke-demo.mjs` checks it.
 - Next phases:, admin analytics, notifications.
 
 ### Other shipped features
@@ -191,7 +195,7 @@ cd backend && npm run test:api  # 11 API smoke suites (server must be running, d
 cd frontend && npm test         # 15 unit tests;  npx tsc --noEmit for types (there is no ESLint config)
 ```
 Last known results: backend unit 44, frontend 15; API suites api-smoke 34, ops 60, public 65, checkin 66, phase8 65,
-rbac 48, account 58, forms 45, portal 62, shifts 45, judging 96; all passing. **Run API suites with short pauses between them or singly**: back-to-back runs
+rbac 48, account 58, forms 45, portal 62, shifts 45, judging 96, extras 104; all passing. **Run API suites with short pauses between them or singly**: back-to-back runs
 can trip the public rate limiter (RATE_LIMITED failures in phase8's certificate verification are that, not a bug).
 Tests clean up after themselves. Demo DB baseline: 1 event, 1 org, 7 users, 61 permissions, 3 certificates,
 20 registration + 6 feedback submissions, 2 forms.

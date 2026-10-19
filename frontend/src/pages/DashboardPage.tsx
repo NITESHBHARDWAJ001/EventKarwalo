@@ -3,6 +3,8 @@ import { PERMISSIONS } from '@/config/permissions';
 import { useSession } from '@/stores/session.store';
 import { EmptyState } from '@/components/states';
 import { Link } from 'react-router-dom';
+import { ArrowRight, ShieldAlert } from 'lucide-react';
+import { usePlatformOverview } from '@/features/platform/platform.api';
 import { useEvents } from '@/features/events/events.api';
 import { useMembers } from '@/features/members/members.api';
 import { useOrgRoles } from '@/features/roles/roles.api';
@@ -36,6 +38,8 @@ export function DashboardPage() {
   const members = useMembers(org.id, can(PERMISSIONS.USER_VIEW));
   const roles = useOrgRoles(org.id, can(PERMISSIONS.ROLE_VIEW));
 
+  const platform = usePlatformOverview(can(PERMISSIONS.PLATFORM_MANAGE));
+  const waiting = (platform.data?.attention ?? []).filter((a) => a.count > 0);
   const events = useEvents(org.id);
   const upcoming = (events.data ?? []).filter((e) => e.status !== 'ARCHIVED' && e.status !== 'COMPLETED').slice(0, 3);
 
@@ -43,6 +47,13 @@ export function DashboardPage() {
     <div>
       <p className="text-sm font-medium text-muted-foreground">Hello, {name}</p>
       <h1 className="mt-1 text-4xl font-semibold">{question}</h1>
+
+      {can(PERMISSIONS.PLATFORM_MANAGE) && waiting.length > 0 && (
+        <Link to={`/o/${org.slug}/platform`} className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm hover:bg-warning/15">
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1"><ShieldAlert className="size-4 text-warning" /><strong>Platform needs you:</strong>{waiting.map((a) => <span key={a.key}>{a.label}: <strong>{a.count}</strong></span>)}</span>
+          <ArrowRight className="size-4" />
+        </Link>
+      )}
 
       {(can(PERMISSIONS.USER_VIEW) || can(PERMISSIONS.ROLE_VIEW)) && (
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

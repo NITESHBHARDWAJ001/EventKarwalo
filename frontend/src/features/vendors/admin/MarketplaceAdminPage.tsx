@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Eye } from 'lucide-react';
 import { EmptyState, ErrorState, ListSkeleton, PermissionDenied } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,6 +14,7 @@ import { apiMessage } from '../vendor-ui';
 import { useSearchParams } from 'react-router-dom';
 import { AnalyticsAdmin } from './AnalyticsAdmin';
 import { MoneyAdmin } from './MoneyAdmin';
+import { ReportsAdmin, RequestsAdmin } from './ReportsAdmin';
 import { ReviewsAdmin } from '@/features/reviews/ReviewViews';
 import { StatusChip } from '../dashboard/vendor-dashboard-ui';
 import {
@@ -82,6 +83,7 @@ function VendorRow({ v }: { v: AdminVendor }) {
         <div className="min-w-0 flex-1 basis-64">
           <p className="flex flex-wrap items-center gap-2 font-semibold">{v.businessName}<StatusChip status={v.status} />{v.verified && <span className="rounded-full bg-info/12 px-2 py-0.5 text-xs font-medium text-info">Verified</span>}</p>
           <p className="text-sm text-muted-foreground">{v.owner.name} · {v.owner.email}{v.city && ` · ${v.city}`}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><span className={cn('rounded-full px-2 py-0.5 font-medium', v.completeness >= 4 ? 'bg-success/12 text-success' : v.completeness >= 2 ? 'bg-warning/15 text-warning' : 'bg-destructive/10 text-destructive')} title="About, logo and cover, 3 photos, rates or a package, service areas">Profile {v.completeness}/5</span></p>
           <p className="mt-1 text-xs text-muted-foreground">{v.categories.join(', ') || 'No services'} · {v._count.portfolio} photo{v._count.portfolio === 1 ? '' : 's'} · {v._count.packages} package{v._count.packages === 1 ? '' : 's'} · {v._count.areas} area{v._count.areas === 1 ? '' : 's'} · joined {new Date(v.createdAt).toLocaleDateString()}</p>
           {v.tagline && <p className="mt-2 text-sm">{v.tagline}</p>}
           {v.about && <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{v.about}</p>}
@@ -89,7 +91,9 @@ function VendorRow({ v }: { v: AdminVendor }) {
           <CommissionField v={v} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {v.status === 'ACTIVE' && <Button size="sm" variant="ghost" render={<Link to={`/vendors/${v.slug}`} target="_blank" />} nativeButton={false}>View <ExternalLink /></Button>}
+          {v.status === 'ACTIVE'
+            ? <Button size="sm" variant="ghost" render={<Link to={`/vendors/${v.slug}`} target="_blank" />} nativeButton={false}>View <ExternalLink /></Button>
+            : <Button size="sm" variant="ghost" render={<Link to={`vendors/${v.id}/preview`} relative="path" />} nativeButton={false}>Preview <Eye /></Button>}
           {v.status !== 'ACTIVE' && v.status !== 'BLOCKED' && <Button size="sm" disabled={mod.isPending} onClick={() => go('ACTIVE')}>{v.status === 'PENDING' ? 'Approve' : 'Make live'}</Button>}
           {v.status === 'BLOCKED' && <Button size="sm" variant="outline" disabled={mod.isPending} onClick={() => go('ACTIVE')}>Unblock</Button>}
           {v.status !== 'BLOCKED' && <Button size="sm" variant="outline" disabled={mod.isPending} onClick={() => mod.mutate({ id: v.id, verified: !v.verified })}>{v.verified ? 'Remove badge' : 'Verify'}</Button>}
@@ -128,7 +132,7 @@ function Categories() {
   );
 }
 
-const SECTIONS = [['analytics', 'Analytics'], ['vendors', 'Vendors'], ['money', 'Money'], ['content', 'Reviews and services']] as const;
+const SECTIONS = [['analytics', 'Analytics'], ['vendors', 'Vendors'], ['requests', 'Requests'], ['reports', 'Reports'], ['money', 'Money'], ['content', 'Reviews and services']] as const;
 type Section = (typeof SECTIONS)[number][0];
 
 export function MarketplaceAdminPage() {
@@ -159,17 +163,19 @@ export function MarketplaceAdminPage() {
         <Switch aria-label="Marketplace open" checked={overview.data?.enabled ?? false} disabled={overview.isPending || toggle.isPending} onCheckedChange={(on) => toggle.mutate(on)} />
       </section>
 
-      <nav className="-mx-1 flex gap-1 overflow-x-auto border-b px-1" role="tablist" aria-label="Marketplace sections">
+      <nav className="-mx-1 flex gap-1 overflow-x-auto border-b px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Marketplace sections">
         {SECTIONS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={section === k} onClick={() => setParams(k === 'analytics' ? {} : { tab: k }, { replace: true })}
             className={cn('-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium', section === k ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-            {label}{k === 'vendors' && counts.PENDING ? ` (${counts.PENDING})` : ''}
+            {label}{k === 'vendors' && counts.PENDING ? ` (${counts.PENDING})` : ''}{k === 'reports' && overview.data?.reportsOpen ? ` (${overview.data.reportsOpen})` : ''}
           </button>
         ))}
       </nav>
 
       {section === 'analytics' && <AnalyticsAdmin />}
       {section === 'money' && <MoneyAdmin />}
+      {section === 'reports' && <ReportsAdmin />}
+      {section === 'requests' && <RequestsAdmin />}
 
       {section === 'vendors' && <section>
         <h2 className="mb-3 text-xl font-semibold">Vendors</h2>

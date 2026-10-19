@@ -147,7 +147,9 @@ ok((await call('GET', `/organizations/${org}/events/not-mine/public-page`, admin
 r = await call('PUT', `${base}/public-page/theme`, admin, { primary: '#0F766E', fontHeading: 'inter' });
 ok(r.status === 200 && (await call('GET', `/public/events/${SLUG}`)).json.theme.primary === '#0F766E', 'theme change is reflected on the public page');
 r = await call('DELETE', `${base}/public-page/theme`, admin);
-ok((await call('GET', `/public/events/${SLUG}`)).json.theme.primary === '#E4572E', 'resetting the theme falls back to the platform default');
+// ...to whatever the organization (or, failing that, the platform) gives it: the org may have its own theme set
+const inherited = (await call('GET', `/organizations/${org}/theme`, admin)).json.theme.primary;
+ok((await call('GET', `/public/events/${SLUG}`)).json.theme.primary === inherited, 'resetting the theme falls back to the organization / platform theme', inherited);
 await call('PUT', `${base}/public-page/theme`, admin, { primary: '#2F5BEA', secondary: '#0B1B3B', accent: '#F5B301', fontHeading: 'sora', radius: 'round' });
 
 // ---------------------------------------------------------------- cleanup

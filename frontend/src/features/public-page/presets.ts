@@ -1,6 +1,6 @@
 import type { SectionKey } from '@/features/public-event/public.api';
 import type { ThemeConfig } from '@/theme/theme.schema';
-import type { PublicConfig } from './public-page.api';
+import type { BlockConfig, PublicConfig } from './public-page.api';
 
 /** Ready-made looks. Only the controlled design tokens: colours, fonts, corners, light/dark. */
 export type ThemePreset = Pick<ThemeConfig, 'primary' | 'secondary' | 'accent' | 'fontHeading' | 'fontBody' | 'radius' | 'mode'>;
@@ -24,8 +24,10 @@ export const THEME_PRESETS: { key: string; label: string; theme: ThemePreset }[]
   { key: 'paper', label: 'Paper', theme: { primary: '#1D4ED8', secondary: '#1E293B', accent: '#F59E0B', fontHeading: 'plex-serif', fontBody: 'plex-sans', radius: 'sharp', mode: 'light' } },
 ];
 
-const DEFAULT_ORDER: SectionKey[] = ['about', 'announcements', 'schedule', 'subEvents', 'speakers', 'venue', 'registration', 'forms', 'feedback', 'sponsors', 'faqs', 'contact'];
-export const SECTION_ORDER = DEFAULT_ORDER;
+export const SECTION_ORDER: SectionKey[] = ['about', 'announcements', 'schedule', 'subEvents', 'speakers', 'venue', 'registration', 'forms', 'feedback', 'sponsors', 'faqs', 'contact'];
+
+type Spec = Omit<BlockConfig, 'id' | 'type'> & { type: BlockConfig['type'] };
+const ev = (type: SectionKey, rest: Omit<Spec, 'type'> = {}): BlockConfig => ({ id: type, type, ...rest });
 
 export interface PageTemplate {
   key: string;
@@ -33,25 +35,97 @@ export interface PageTemplate {
   blurb: string;
   preset: string;
   layout: 'top' | 'sidebar';
-  heroStyle: 'banner' | 'centered';
+  heroStyle: 'banner' | 'centered' | 'split' | 'minimal';
   ctaLabel: string;
-  /** Sections to show first, in this order (the rest follow). */
-  order: SectionKey[];
-  /** Sections this kind of event doesn't usually need. */
-  off: SectionKey[];
+  /** The page, top to bottom. Sections not listed here are kept but hidden, so nothing is lost. */
+  blocks: BlockConfig[];
 }
 
 export const PAGE_TEMPLATES: PageTemplate[] = [
-  { key: 'conference', label: 'Conference', blurb: 'Programme first: schedule, speakers, then sign-up.', preset: 'ocean', layout: 'sidebar', heroStyle: 'banner', ctaLabel: 'Get your pass', order: ['about', 'schedule', 'speakers', 'subEvents', 'venue', 'registration', 'sponsors', 'faqs', 'announcements', 'forms', 'feedback', 'contact'], off: [] },
-  { key: 'hackathon', label: 'Hackathon', blurb: 'Dark and bold. Rules, tracks and a big register button.', preset: 'neon', layout: 'top', heroStyle: 'centered', ctaLabel: 'Join the hackathon', order: ['about', 'subEvents', 'schedule', 'registration', 'forms', 'sponsors', 'faqs', 'announcements', 'venue', 'speakers', 'feedback', 'contact'], off: [] },
-  { key: 'fest', label: 'College fest', blurb: 'Colourful, with events front and centre.', preset: 'sunrise', layout: 'top', heroStyle: 'centered', ctaLabel: 'Register now', order: ['about', 'subEvents', 'schedule', 'announcements', 'registration', 'sponsors', 'venue', 'faqs', 'forms', 'feedback', 'speakers', 'contact'], off: [] },
-  { key: 'workshop', label: 'Workshop', blurb: 'Calm and focused: what you will learn, then enrol.', preset: 'paper', layout: 'top', heroStyle: 'banner', ctaLabel: 'Reserve a seat', order: ['about', 'schedule', 'speakers', 'registration', 'venue', 'faqs', 'contact', 'announcements', 'subEvents', 'forms', 'feedback', 'sponsors'], off: ['sponsors'] },
-  { key: 'community', label: 'Meetup', blurb: 'Simple and friendly, with a side menu.', preset: 'forest', layout: 'sidebar', heroStyle: 'banner', ctaLabel: 'Count me in', order: ['about', 'registration', 'schedule', 'venue', 'announcements', 'faqs', 'contact', 'subEvents', 'speakers', 'forms', 'feedback', 'sponsors'], off: [] },
+  {
+    key: 'conference', label: 'Conference', blurb: 'Countdown, programme and speakers first, then sign-up.', preset: 'ocean', layout: 'sidebar', heroStyle: 'split', ctaLabel: 'Get your pass',
+    blocks: [
+      { id: 'countdown-start', type: 'countdown', variant: 'banner', style: { tone: 'dark' }, title: 'The countdown is on', data: { target: 'event' } },
+      ev('about', { variant: 'split' }),
+      { id: 'numbers-main', type: 'stats', variant: 'band', style: { tone: 'muted' }, title: 'By the numbers' },
+      ev('schedule', { variant: 'timeline' }),
+      ev('speakers', { variant: 'grid', style: { tone: 'muted' } }),
+      ev('subEvents', { variant: 'cards' }),
+      ev('venue'),
+      ev('registration', { style: { tone: 'primary' } }),
+      ev('sponsors', { variant: 'strip' }),
+      ev('faqs', { variant: 'columns' }),
+      ev('announcements', { variant: 'compact' }),
+      ev('contact', { variant: 'cards' }),
+    ],
+  },
+  {
+    key: 'hackathon', label: 'Hackathon', blurb: 'Dark and bold. Tracks, rules and a big register button.', preset: 'neon', layout: 'top', heroStyle: 'centered', ctaLabel: 'Join the hackathon',
+    blocks: [
+      ev('about', { variant: 'plain', style: { align: 'center' } }),
+      { id: 'countdown-start', type: 'countdown', variant: 'large', style: { align: 'center', tone: 'dark' }, title: 'Hacking starts in', data: { target: 'event' } },
+      ev('subEvents', { variant: 'cards' }),
+      ev('schedule', { variant: 'compact' }),
+      ev('registration', { style: { tone: 'primary' } }),
+      ev('forms', { variant: 'cards' }),
+      ev('sponsors', { variant: 'grid' }),
+      ev('faqs', { variant: 'accordion' }),
+      ev('announcements', { variant: 'compact' }),
+      ev('contact'),
+    ],
+  },
+  {
+    key: 'fest', label: 'College fest', blurb: 'Colourful, with events and a gallery front and centre.', preset: 'sunrise', layout: 'top', heroStyle: 'centered', ctaLabel: 'Register now',
+    blocks: [
+      ev('about', { variant: 'plain', style: { align: 'center' } }),
+      { id: 'countdown-start', type: 'countdown', variant: 'large', style: { align: 'center', tone: 'accent' }, title: 'Not long now', data: { target: 'event' } },
+      ev('subEvents', { variant: 'cards' }),
+      { id: 'gallery-last', type: 'gallery', variant: 'carousel', title: 'Last year, in photos' },
+      ev('schedule', { variant: 'list' }),
+      ev('announcements', { variant: 'cards' }),
+      ev('registration', { style: { tone: 'primary' } }),
+      ev('sponsors', { variant: 'tiers' }),
+      ev('venue'),
+      ev('faqs', { variant: 'accordion' }),
+      ev('contact', { variant: 'cards' }),
+    ],
+  },
+  {
+    key: 'workshop', label: 'Workshop', blurb: 'Calm and focused: what you will learn, then enrol.', preset: 'paper', layout: 'top', heroStyle: 'minimal', ctaLabel: 'Reserve a seat',
+    blocks: [
+      ev('about', { variant: 'split' }),
+      ev('schedule', { variant: 'timeline' }),
+      ev('speakers', { variant: 'list' }),
+      ev('registration', { style: { tone: 'accent' } }),
+      ev('venue'),
+      ev('faqs', { variant: 'accordion', style: { width: 'narrow' } }),
+      ev('contact'),
+    ],
+  },
+  {
+    key: 'community', label: 'Meetup', blurb: 'Simple and friendly, with a side menu.', preset: 'forest', layout: 'sidebar', heroStyle: 'banner', ctaLabel: 'Count me in',
+    blocks: [
+      ev('about', { variant: 'split' }),
+      ev('registration', { style: { tone: 'accent' } }),
+      ev('schedule', { variant: 'list' }),
+      ev('venue'),
+      ev('announcements', { variant: 'compact' }),
+      ev('faqs', { variant: 'columns' }),
+      ev('contact', { variant: 'cards' }),
+    ],
+  },
 ];
 
-/** Applies a template on top of existing content; never touches FAQs, sponsors, contact or venue text. */
+const CONTENT = ['richText', 'gallery', 'video', 'countdown', 'stats'];
+
+/**
+ * Lays the page out the way the template says. FAQs, sponsors, contact and venue text are untouched, sections the
+ * template does not use are kept but hidden, and content blocks the organizer filled in stay at the end of the page.
+ */
 export function applyTemplate(config: PublicConfig, t: PageTemplate): PublicConfig {
-  const sections = { ...(config.sections ?? {}) };
-  for (const k of DEFAULT_ORDER) sections[k] = !t.off.includes(k);
-  return { ...config, layout: t.layout, order: t.order, sections, hero: { ...(config.hero ?? {}), style: t.heroStyle, ctaLabel: t.ctaLabel } };
+  const current = config.blocks ?? [];
+  const used = new Set(t.blocks.map((b) => b.id));
+  const hidden = SECTION_ORDER.filter((k) => !t.blocks.some((b) => b.type === k)).map((k): BlockConfig => ({ id: k, type: k, hidden: true }));
+  const mine = current.filter((b) => CONTENT.includes(b.type) && !used.has(b.id) && b.data !== undefined && JSON.stringify(b.data) !== '{}');
+  return { ...config, layout: t.layout, hero: { ...(config.hero ?? {}), style: t.heroStyle, ctaLabel: t.ctaLabel }, blocks: [...structuredClone(t.blocks), ...mine, ...hidden] };
 }

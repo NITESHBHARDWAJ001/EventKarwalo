@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CalendarCheck, Clock, Gavel, Wallet } from 'lucide-react';
+import { StatTile, WelcomeBanner } from '@/components/dashboard';
 import { ArrowRight, Check, Circle, ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ImageField } from '@/components/ImageField';
@@ -12,7 +14,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useUnread } from '@/features/chat/chat.api';
 import { useEarnings, useVendorSummary } from '../extras.api';
-import { apiMessage, categoryIcon, rupees } from '../vendor-ui';
+import { CategoryGlyph } from '@/components/art/Art';
+import { apiMessage, rupees } from '../vendor-ui';
 import {
   PRICE_UNIT_LABEL, useAddPhoto, useDeletePackage, useDeletePhoto, useSaveAreas, useSavePackage, useServiceCategories, useUpdatePhoto, useUpdateVendor, vendorUploader,
   type PackageInput, type PriceUnit,
@@ -42,10 +45,12 @@ export function VendorOverviewPage() {
   const needsPayout = earnings != null && earnings.payoutAccount == null && (earnings.totals.held + earnings.totals.onItsWay + earnings.totals.awaitingCustomerPayment > 0);
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-semibold">Welcome, {v.businessName}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Manage how you appear to people planning events.</p>
-      </div>
+      <WelcomeBanner eyebrow="Vendor dashboard" title={<>Welcome, {v.businessName}</>} actions={<>
+        <Button size="lg" render={<Link to="/vendor/leads" />} nativeButton={false}>See new leads</Button>
+        <Button size="lg" variant="outline" className="border-white/30 bg-white/5 text-white hover:bg-white/10 hover:text-white" render={<Link to="/vendor/preview" />} nativeButton={false}>Preview my page</Button>
+      </>}>
+        {v.status === 'ACTIVE' ? 'Your profile is live. Respond quickly to leads: vendors who bid first win more jobs.' : copy.text}
+      </WelcomeBanner>
 
       {unread > 0 && (
         <Link to="/vendor/messages" className="flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-sm font-medium hover:bg-primary/10">
@@ -61,17 +66,10 @@ export function VendorOverviewPage() {
 
       {summary && (
         <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            { to: '/vendor/leads', label: 'Bids you have placed', value: summary.activeBids },
-            { to: '/vendor/bookings', label: 'Upcoming jobs', value: summary.upcomingJobs },
-            { to: '/vendor/bookings', label: 'Waiting on customers', value: summary.waitingOnCustomers },
-            { to: '/vendor/earnings', label: 'Payout on its way', value: `₹${summary.payoutOnItsWay.toLocaleString('en-IN')}` },
-          ].map((k) => (
-            <Link key={k.label} to={k.to} className="rounded-xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md">
-              <p className="font-heading text-2xl font-semibold">{k.value}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{k.label}</p>
-            </Link>
-          ))}
+          <StatTile to="/vendor/leads" icon={Gavel} tone="coral" label="Bids placed" value={summary.activeBids} hint="Waiting on customers" />
+          <StatTile to="/vendor/bookings" icon={CalendarCheck} tone="mint" label="Upcoming jobs" value={summary.upcomingJobs} />
+          <StatTile to="/vendor/bookings" icon={Clock} tone="sun" label="Awaiting payment" value={summary.waitingOnCustomers} hint="Offers accepted, not paid" />
+          <StatTile to="/vendor/earnings" icon={Wallet} tone="violet" label="Payout on its way" value={`₹${summary.payoutOnItsWay.toLocaleString('en-IN')}`} />
         </section>
       )}
 
@@ -154,8 +152,8 @@ export function VendorProfileEditPage() {
             <legend className="text-sm font-medium">Services <span className="font-normal text-muted-foreground">(up to 5)</span></legend>
             <div className="flex flex-wrap gap-2">
               {cats.data?.map((c) => {
-                const Icon = categoryIcon(c.icon); const on = f.categoryIds.includes(c.id);
-                return <button key={c.id} type="button" aria-pressed={on} onClick={() => toggleCat(c.id)} className={cn('flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium', on ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}><Icon className="size-4" />{c.name}</button>;
+                const on = f.categoryIds.includes(c.id);
+                return <button key={c.id} type="button" aria-pressed={on} onClick={() => toggleCat(c.id)} className={cn('flex items-center gap-2 rounded-full border py-1.5 pr-3.5 pl-2 text-sm font-medium', on ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}><CategoryGlyph slug={c.slug} className="size-5" />{c.name}</button>;
               })}
             </div>
           </fieldset>

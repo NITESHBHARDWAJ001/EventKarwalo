@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { BrandWordmark } from '@/components/Brand';
+import { Confetti } from '@/components/art/Art';
+import { AppearanceControls, ThemeMenu } from '@/components/ThemeMenu';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/stores/session.store';
@@ -58,6 +60,7 @@ export function PublicLayout() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <ThemeMenu />
             {vendorsOn && <Button size="sm" variant="outline" className="hidden lg:inline-flex" render={<Link to="/requests/new" />} nativeButton={false}>Post a request</Button>}
             {!authed && <Button size="sm" variant="ghost" className="hidden lg:inline-flex" render={<Link to="/login" />} nativeButton={false}>Sign in</Button>}
             {authed && vendorsOn && <NotificationBell allUrl="/notifications" />}
@@ -84,30 +87,32 @@ export function PublicLayout() {
             {authed && vendorsOn && <NavLink to="/bookings" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">My bookings</NavLink>}
             {authed && vendorsOn && <NavLink to="/vendors/saved" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">Saved vendors</NavLink>}
             {authed && vendorsOn && <NavLink to="/messages" className="block rounded-md px-2 py-2.5 text-sm text-muted-foreground">Messages{unreadTotal > 0 ? ` (${unreadTotal})` : ''}</NavLink>}
-            {authed && <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-2 py-2.5 text-left text-sm text-destructive">Sign out</button>}
+            <div className="mt-2 border-t pt-3"><AppearanceControls /></div>
+            {authed && <button type="button" onClick={() => void signOut()} className="mt-2 block w-full rounded-md px-2 py-2.5 text-left text-sm text-destructive">Sign out</button>}
           </nav>
         )}
       </header>
 
       <main className="flex-1"><Outlet /></main>
 
-      <footer className="border-t bg-muted/40">
-        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+      <footer className="relative overflow-hidden bg-ek-ink text-white/80">
+        <div className="h-1 bg-gradient-to-r from-primary via-ek-pink to-ek-violet" aria-hidden />
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
           <div>
-            <BrandWordmark />
-            <p className="mt-3 max-w-xs text-sm text-muted-foreground">Plan. Organize. Manage. Done. The operating system for events.</p>
+            <span className="text-white"><BrandWordmark /></span>
+            <p className="mt-3 max-w-xs text-sm text-white/60">Plan. Organize. Manage. Done. Events, and everyone you need to run them, in one place.</p>
           </div>
           {footer.map((col) => (
             <div key={col.title}>
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{col.title}</p>
+              <p className="text-xs font-semibold tracking-wide text-white/50 uppercase">{col.title}</p>
               <ul className="mt-3 space-y-2 text-sm">
-                {col.links.map(([l, to]) => <li key={to}><Link to={to} className="text-muted-foreground hover:text-foreground">{l}</Link></li>)}
+                {col.links.map(([l, to]) => <li key={to}><Link to={to} className="text-white/70 transition-colors hover:text-white">{l}</Link></li>)}
               </ul>
             </div>
           ))}
         </div>
-        <div className="border-t">
-          <p className="mx-auto max-w-6xl px-5 py-4 text-xs text-muted-foreground">© {new Date().getFullYear()} Event Karwalo</p>
+        <div className="border-t border-white/10">
+          <p className="mx-auto max-w-6xl px-5 py-4 text-xs text-white/50">© {new Date().getFullYear()} Event Karwalo</p>
         </div>
       </footer>
     </div>
@@ -117,11 +122,13 @@ export function PublicLayout() {
 /** Consistent page heading for the marketing pages. */
 export function PageHero({ eyebrow, title, children }: { eyebrow: string; title: string; children?: React.ReactNode }) {
   return (
-    <section className="border-b bg-muted/40">
-      <div className="mx-auto max-w-6xl px-5 py-14 sm:py-20">
-        <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase">{eyebrow}</p>
-        <h1 className="mt-2 max-w-3xl font-heading text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">{title}</h1>
-        {children && <p className="mt-4 max-w-2xl text-lg text-muted-foreground">{children}</p>}
+    <section className="ek-stage relative overflow-hidden">
+      <div className="ek-dots absolute inset-0 opacity-50" aria-hidden />
+      <Confetti className="absolute top-2 right-0 hidden h-72 w-[34rem] opacity-60 sm:block" />
+      <div className="relative mx-auto max-w-6xl px-5 py-14 sm:py-20">
+        <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-ek-sun uppercase"><span className="h-px w-6 bg-ek-sun" aria-hidden />{eyebrow}</p>
+        <h1 className="mt-3 max-w-3xl font-display text-4xl leading-[1.08] font-bold sm:text-5xl">{title}</h1>
+        {children && <p className="mt-4 max-w-2xl text-lg text-white/75">{children}</p>}
       </div>
     </section>
   );

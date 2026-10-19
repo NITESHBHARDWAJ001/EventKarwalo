@@ -15,7 +15,7 @@ export function SavedVendorsPage() {
       {isPending && <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <li key={i}><Skeleton className="h-64 rounded-xl" /></li>)}</ul>}
       {isError && <ErrorState message="We couldn't load your saved vendors." onRetry={() => void refetch()} />}
       {data && (data.length === 0
-        ? <EmptyState title="Nothing saved yet" action={<Button render={<Link to="/vendors" />} nativeButton={false}>Browse vendors</Button>}>Tap the heart on a vendor to keep them here while you compare.</EmptyState>
+        ? <EmptyState art="saved" title="Nothing saved yet" action={<Button render={<Link to="/vendors" />} nativeButton={false}>Browse vendors</Button>}>Tap the heart on a vendor to keep them here while you compare.</EmptyState>
         : <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{data.map((v) => <li key={v.slug}><VendorCard v={v} /></li>)}</ul>)}
     </div>
   );

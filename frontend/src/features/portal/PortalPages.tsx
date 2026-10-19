@@ -1,10 +1,11 @@
-import { Link, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { Link, NavLink, Outlet, useParams } from 'react-router-dom';
 import { CalendarDays, MapPin } from 'lucide-react';
 import { ApiError } from '@/api/client';
-import { BrandWordmark } from '@/components/Brand';
 import { EmptyState, ErrorState, FullScreenLoader, ListSkeleton } from '@/components/states';
 import { Button } from '@/components/ui/button';
+import { AppTopBar } from '@/components/AppTopBar';
+import { useMarketplaceEnabled } from '@/features/vendors/vendors.api';
+import { cn } from '@/lib/utils';
 import { useSession } from '@/stores/session.store';
 import { formatDateRange } from '@/utils/format';
 import { PortalDashboard } from './PortalDashboard';
@@ -16,27 +17,18 @@ const STATUS_TONE: Record<RegStatus, string> = { received: 'bg-info/15 text-info
 
 /** Shell for the signed-in person's own area (/me): no organization needed. */
 export function MeLayout() {
-  const me = useSession((s) => s.me)!;
-  const logout = useSession((s) => s.logout);
-  const navigate = useNavigate();
-  const qc = useQueryClient();
   const judging = useJudgeRounds();
-  const signOut = async () => { await logout(); qc.clear(); navigate('/login', { replace: true }); };
+  const vendorsOn = useMarketplaceEnabled().data === true;
+  const tab = ({ isActive }: { isActive: boolean }) => cn('shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors', isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground');
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-5 py-3">
-          <Link to="/me" aria-label="My events"><BrandWordmark /></Link>
-          <nav aria-label="Account" className="ml-auto flex items-center gap-1 text-sm">
-            {me.organizations.length > 0 && <Button variant="ghost" size="sm" render={<Link to="/select-org" state={{ switching: true }} />} nativeButton={false}>Workspaces</Button>}
-            {(judging.data?.length ?? 0) > 0 && <Button variant="ghost" size="sm" render={<Link to="/me/judging" />} nativeButton={false}>Judging</Button>}
-            <Button variant="ghost" size="sm" render={<Link to="/events" />} nativeButton={false}>Find events</Button>
-            <Button variant="ghost" size="sm" render={<Link to="/home" />} nativeButton={false}>Hiring</Button>
-            <Button variant="ghost" size="sm" render={<Link to="/account" />} nativeButton={false}>Account</Button>
-            <Button variant="outline" size="sm" onClick={() => void signOut()}>Sign out</Button>
-          </nav>
-        </div>
-      </header>
+      <AppTopBar brandLabel="Event Karwalo" leading={<span className="font-medium text-foreground">My events</span>} />
+      <nav aria-label="My area" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pt-4 [scrollbar-width:none] sm:px-8 [&::-webkit-scrollbar]:hidden">
+        <NavLink to="/me" end className={tab}>My events</NavLink>
+        {(judging.data?.length ?? 0) > 0 && <NavLink to="/me/judging" className={tab}>Judging</NavLink>}
+        {vendorsOn && <NavLink to="/home" className={tab}>Hiring</NavLink>}
+        <NavLink to="/events" className={tab}>Find events</NavLink>
+      </nav>
       <Outlet />
     </div>
   );

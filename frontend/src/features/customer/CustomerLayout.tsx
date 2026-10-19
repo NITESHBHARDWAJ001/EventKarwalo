@@ -1,15 +1,15 @@
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, CalendarCheck, FileText, Heart, LayoutDashboard, LogOut, MessageSquare, Plus, Store } from 'lucide-react';
+import { Bell, CalendarCheck, FileText, Heart, LayoutDashboard, MessageSquare, Plus, Store } from 'lucide-react';
 import { BrandMark } from '@/components/Brand';
+import { AppTopBar } from '@/components/AppTopBar';
+import { SidebarFooter, SidebarHeader, SidebarLink, SidebarNav, SidebarShell } from '@/components/Sidebar';
 import { FullScreenLoader } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import type { NavItem } from '@/config/navigation';
 import { useUnread } from '@/features/chat/chat.api';
-import { NotificationBell } from '@/features/notifications/NotificationViews';
 import { useMarketplaceEnabled } from '@/features/vendors/vendors.api';
 import { MobileTabBar } from '@/layouts/MobileTabBar';
-import { cn } from '@/lib/utils';
 import { useSession } from '@/stores/session.store';
 
 /** The signed-in customer's own area: everything they asked for, were quoted, booked and said, in one place. */
@@ -39,42 +39,21 @@ export function CustomerLayout() {
   if (enabled.data === false) return <Navigate to="/" replace />;
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-screen flex-col border-r bg-sidebar p-4 lg:flex">
-        <Link to="/home" className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted">
-          <BrandMark className="size-8" />
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{me.user.name}</span><span className="block text-xs text-muted-foreground">My events and hiring</span></span>
-        </Link>
-        <div className="mt-3 flex items-center justify-between gap-2 px-1">
-          <Button size="sm" render={<Link to="/requests/new" />} nativeButton={false}><Plus />Post a request</Button>
-          <NotificationBell allUrl="/notifications" />
+    <div className="ek-app min-h-screen lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <SidebarShell>
+        <SidebarHeader to="/home" logo={<BrandMark className="size-9" />} title={me.user.name} subtitle="My events and hiring" />
+        <div className="mt-3"><Button size="sm" className="w-full" render={<Link to="/requests/new" />} nativeButton={false}><Plus />Post a request</Button></div>
+        <SidebarNav items={CUSTOMER_NAV.filter((n) => n.id !== 'notifications')} label="Customer" end={(to) => to === '/home' || to === '/requests' || to === '/bookings'} badges={{ messages: unread }} />
+        <div className="mt-3 flex flex-col gap-1 border-t border-white/10 pt-3">
+          <SidebarLink to="/vendors" icon={Store} label="Find vendors" accent />
+          {me.vendor && <SidebarLink to="/vendor" icon={Store} label="Vendor dashboard" />}
+          {me.organizations.length > 0 && <SidebarLink to="/select-org" state={{ switching: true }} icon={LayoutDashboard} label="Workspaces" />}
         </div>
-        <nav className="mt-3 flex flex-1 flex-col gap-0.5" aria-label="Customer">
-          {CUSTOMER_NAV.filter((n) => n.id !== 'notifications').map(({ id, label, to, icon: Icon }) => (
-            <NavLink key={id} to={to} end={to === '/home' || to === '/requests' || to === '/bookings'}
-              className={({ isActive }) => cn('flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', isActive && 'bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary')}>
-              <Icon className="size-[18px]" />{label}
-              {id === 'messages' && unread > 0 && <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground" aria-label={`${unread} unread`}>{unread}</span>}
-            </NavLink>
-          ))}
-          <Link to="/vendors" className="mt-3 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"><Store className="size-[18px]" />Find vendors</Link>
-          {me.vendor && <Link to="/vendor" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"><Store className="size-[18px]" />Vendor dashboard</Link>}
-          {me.organizations.length > 0 && <Link to="/select-org" state={{ switching: true }} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"><LayoutDashboard className="size-[18px]" />Workspaces</Link>}
-        </nav>
-        <div className="flex items-center gap-3 border-t pt-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ek-secondary text-sm font-semibold text-white">{me.user.name.charAt(0)}</span>
-          <Link to="/account" className="min-w-0 flex-1 rounded-md hover:text-primary" aria-label="Your account">
-            <span className="block truncate text-sm font-medium">{me.user.name}</span><span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
-          </Link>
-          <button onClick={() => void signOut()} className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Sign out"><LogOut className="size-4" /></button>
-        </div>
-      </aside>
+        <SidebarFooter name={me.user.name} email={me.user.email} onSignOut={() => void signOut()} />
+      </SidebarShell>
 
-      <div className="flex min-h-screen min-w-0 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <header className="flex items-center justify-between border-b px-4 py-3 lg:hidden">
-          <Link to="/home" className="flex items-center gap-2.5"><BrandMark className="size-7" /><span className="font-heading font-semibold">Event Karwalo</span></Link>
-          <span className="flex items-center gap-1"><Button size="sm" variant="ghost" render={<Link to="/vendors" />} nativeButton={false}>Vendors</Button><NotificationBell allUrl="/notifications" /><button onClick={() => void signOut()} className="rounded-md p-2 text-muted-foreground" aria-label="Sign out"><LogOut className="size-5" /></button></span>
-        </header>
+      <div className="ek-canvas flex min-h-screen min-w-0 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <AppTopBar leading={<><span className="font-medium text-foreground">Hiring</span><span aria-hidden>·</span><span>Requests, quotes and bookings</span></>} actions={<Button size="sm" variant="ghost" render={<Link to="/vendors" />} nativeButton={false}>Vendors</Button>} />
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-8 lg:py-10"><Outlet /></main>
       </div>
       <MobileTabBar items={CUSTOMER_NAV} onSignOut={() => void signOut()} />

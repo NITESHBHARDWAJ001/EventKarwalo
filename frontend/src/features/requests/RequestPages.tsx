@@ -50,9 +50,9 @@ export function MyRequestsPage() {
       <div className="mt-6">
         {isPending && <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>}
         {isError && <ErrorState message="We couldn't load your requests." onRetry={() => void refetch()} />}
-        {data && data.length > 0 && shown.length === 0 && <EmptyState title="Nothing here">You have no {filter === 'ALL' ? '' : FILTERS.find(([k]) => k === filter)![1].toLowerCase() + ' '}requests.</EmptyState>}
+        {data && data.length > 0 && shown.length === 0 && <EmptyState art="search" title="Nothing here">You have no {filter === 'ALL' ? '' : FILTERS.find(([k]) => k === filter)![1].toLowerCase() + ' '}requests.</EmptyState>}
         {data && (data.length === 0
-          ? <EmptyState title="No requests yet" action={<Button render={<Link to="/requests/new" />} nativeButton={false}>Post your first request</Button>}>Post what you need, such as a DJ for a fest or a caterer for 200 guests, and let vendors come to you.</EmptyState>
+          ? <EmptyState art="requests" title="No requests yet" action={<Button render={<Link to="/requests/new" />} nativeButton={false}>Post your first request</Button>}>Post what you need, such as a DJ for a fest or a caterer for 200 guests, and let vendors come to you.</EmptyState>
           : (
             <ul className="space-y-3">
               {shown.map((r) => (

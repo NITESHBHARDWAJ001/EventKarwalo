@@ -118,7 +118,7 @@ export function RequestsAdmin() {
       </div>
       {q.isPending && <ListSkeleton rows={3} />}
       {q.isError && <ErrorState message="Could not load requests." onRetry={() => void q.refetch()} />}
-      {q.data && (q.data.length === 0 ? <EmptyState title="No requests here">Try another tab or search.</EmptyState> : (
+      {q.data && (q.data.length === 0 ? <EmptyState art="search" title="No requests here">Try another tab or search.</EmptyState> : (
         <ul className="space-y-2">
           {q.data.map((r) => (
             <li key={r.id} className="rounded-xl border bg-card p-3 shadow-sm">

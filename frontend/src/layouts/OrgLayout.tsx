@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
-import { Link, NavLink, Navigate, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronsUpDown, LogOut } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
+import { AppTopBar } from '@/components/AppTopBar';
+import { SidebarFooter, SidebarHeader, SidebarNav, SidebarShell } from '@/components/Sidebar';
 import { BrandMark } from '@/components/Brand';
 import { ErrorState, FullScreenLoader, PermissionDenied } from '@/components/states';
 import { OrgProvider, useOrg } from '@/hooks/useOrg';
@@ -10,9 +12,7 @@ import { ApiError } from '@/api/client';
 import { useSession } from '@/stores/session.store';
 import { useOrgContext } from '@/stores/org.store';
 import { applyTheme, DEFAULT_THEME } from '@/theme/theme-engine';
-import { cn } from '@/lib/utils';
 import { MobileTabBar } from './MobileTabBar';
-import { NotificationBell } from '@/features/notifications/NotificationViews';
 
 export function OrgLayout() {
   const { orgSlug } = useParams();
@@ -65,57 +65,15 @@ function Shell() {
   };
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-screen flex-col border-r bg-sidebar p-4 lg:flex">
-        <button
-          onClick={() => navigate('/select-org', { state: { switching: true } })}
-          className="flex items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-muted"
-          aria-label="Switch organization"
-        >
-          {org.logoUrl ? <img src={org.logoUrl} alt="" className="size-8 rounded-lg object-cover" /> : <BrandMark />}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">{org.name}</span>
-            <span className="block text-xs text-muted-foreground">Workspace</span>
-          </span>
-          <ChevronsUpDown className="size-4 text-muted-foreground" />
-        </button>
+    <div className="ek-app min-h-screen lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <SidebarShell>
+        <SidebarHeader onClick={() => navigate('/select-org', { state: { switching: true } })} logo={org.logoUrl ? <img src={org.logoUrl} alt="" className="size-9 rounded-lg object-cover" /> : <BrandMark className="size-9" />} title={org.name} subtitle="Workspace · switch" trailing={<ChevronsUpDown className="size-4 text-white/50" />} />
+        <SidebarNav items={nav} label="Main" />
+        <SidebarFooter name={me.user.name} email={me.user.email} onSignOut={() => void signOut()} />
+      </SidebarShell>
 
-        <nav className="mt-6 flex flex-1 flex-col gap-0.5" aria-label="Main">
-          {nav.map(({ id, label, to, icon: Icon }) => (
-            <NavLink
-              key={id}
-              to={to}
-              className={({ isActive }) => cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-                isActive && 'bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary',
-              )}
-            >
-              <Icon className="size-[18px]" />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-3 border-t pt-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ek-secondary text-sm font-semibold text-white">
-            {me.user.name.charAt(0)}
-          </span>
-          <Link to="/account" className="min-w-0 flex-1 rounded-md hover:text-primary" aria-label="Your account">
-            <span className="block truncate text-sm font-medium">{me.user.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
-          </Link>
-          {me.isSuperAdmin && <NotificationBell allUrl="/notifications" className="[&>div]:bottom-full [&>div]:mb-2 [&>div]:mt-0 [&>div]:left-0 [&>div]:right-auto" />}
-          <button onClick={() => void signOut()} className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Sign out">
-            <LogOut className="size-4" />
-          </button>
-        </div>
-      </aside>
-
-      <div className="flex min-h-screen flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <header className="flex items-center justify-between border-b px-4 py-3 lg:hidden">
-          <span className="flex items-center gap-2.5"><BrandMark className="size-7" /><span className="font-heading font-semibold">{org.name}</span></span>
-          <button onClick={() => void signOut()} className="rounded-md p-2 text-muted-foreground" aria-label="Sign out"><LogOut className="size-5" /></button>
-        </header>
+      <div className="ek-canvas flex min-h-screen min-w-0 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <AppTopBar brandLabel={org.name} leading={<><span className="font-medium text-foreground">{org.name}</span><span aria-hidden>·</span><span>Workspace</span></>} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-8 lg:py-10">
           <Outlet />
         </main>

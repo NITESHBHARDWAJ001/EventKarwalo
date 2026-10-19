@@ -7,7 +7,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default: "bg-gradient-to-b from-[color-mix(in_oklab,var(--primary)_90%,#000)] to-[color-mix(in_oklab,color-mix(in_oklab,var(--primary)_82%,var(--ek-pink))_84%,#000)] text-primary-foreground shadow-[0_6px_16px_-8px_var(--primary)] hover:-translate-y-px hover:shadow-[0_10px_20px_-8px_var(--primary)] hover:brightness-105",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

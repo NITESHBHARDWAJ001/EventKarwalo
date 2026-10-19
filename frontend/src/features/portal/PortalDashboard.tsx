@@ -4,7 +4,7 @@ import { Award, Check, CircleDashed, Clock, LogIn, MapPin, Megaphone, XCircle } 
 import { Button } from '@/components/ui/button';
 import { QrImage } from '@/components/QrImage';
 import { cn } from '@/lib/utils';
-import { resolveMode, themeStyle } from '@/theme/theme-engine';
+import { modeClass, themeStyle } from '@/theme/theme-engine';
 import { formatDateRange, formatDateTime } from '@/utils/format';
 import { ApiError } from '@/api/client';
 import { TeamCard, ResultsCard } from './TeamCards';
@@ -74,7 +74,7 @@ export function PortalDashboard({ view, slugForTasks, onRefresh, refreshing }: {
   const openTasks = view.tasks.filter((t) => t.status !== 'COMPLETED').length;
 
   return (
-    <div style={themeStyle(theme)} className={cn('min-h-screen bg-background text-foreground', resolveMode(theme.mode) === 'dark' && 'dark')}>
+    <div style={themeStyle(theme)} className={cn('min-h-screen bg-background text-foreground', modeClass(theme.mode))}>
       <div className="relative isolate overflow-hidden text-white" style={{ background: 'linear-gradient(135deg, var(--ek-secondary), color-mix(in oklab, var(--ek-secondary) 40%, var(--ek-primary)))' }}>
         {event.coverImageUrl && <><img src={event.coverImageUrl} alt="" className="absolute inset-0 -z-10 size-full object-cover" /><div className="absolute inset-0 -z-10 bg-black/60" /></>}
         <div className="mx-auto max-w-5xl px-5 py-8 sm:py-12">

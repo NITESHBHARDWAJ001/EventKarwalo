@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { PageHero } from '@/features/marketing/PublicLayout';
-import { categoryIcon, VendorCard } from './vendor-ui';
+import { CategoryGlyph } from '@/components/art/Art';
+import { VendorCard } from './vendor-ui';
 import { useMarketplaceEnabled, useVendorCategories, useVendorDirectory, type DirectoryFilters } from './vendors.api';
 
 const SORTS = [['featured', 'Featured'], ['rating', 'Top rated'], ['newest', 'Newest'], ['price_low', 'Price: low to high'], ['price_high', 'Price: high to low']] as const;
@@ -60,12 +61,11 @@ export function VendorDirectoryPage() {
           <button type="button" role="tab" aria-selected={!filters.category} onClick={() => set({ category: '' })}
             className={cn('shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium', !filters.category ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}>All</button>
           {cats.data?.map((c) => {
-            const Icon = categoryIcon(c.icon);
             const active = c.slug === filters.category;
             return (
               <button key={c.slug} type="button" role="tab" aria-selected={active} onClick={() => set({ category: active ? '' : c.slug })}
-                className={cn('flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium', active ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}>
-                <Icon className="size-4" />{c.name}
+                className={cn('flex shrink-0 items-center gap-2 rounded-full border py-1.5 pr-3.5 pl-2 text-sm font-medium', active ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}>
+                <CategoryGlyph slug={c.slug} className="size-5" />{c.name}
               </button>
             );
           })}

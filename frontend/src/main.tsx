@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from '@/app/App';
 import { isNative } from '@/native';
-import { applyTheme, DEFAULT_THEME } from '@/theme/theme-engine';
+import { applyTheme, DEFAULT_THEME, watchAppearance } from '@/theme/theme-engine';
 
 applyTheme(DEFAULT_THEME);
+watchAppearance();
 
 // Offline support (production builds only: a service worker fights the dev server's hot reload).
 if (import.meta.env.PROD && !isNative && 'serviceWorker' in navigator) {

@@ -3,6 +3,7 @@ import { ArrowRight, CalendarCheck, FileText, Heart, MessageSquare, Plus, Search
 import { EmptyState, ErrorState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Panel, StatTile, WelcomeBanner } from '@/components/dashboard';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/stores/session.store';
 import { BookingCard } from '@/features/bookings/BookingCard';
@@ -38,29 +39,10 @@ function buildTodos(requests: RequestListItem[], bookings: Booking[], unreadChat
   return todos.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'now' ? -1 : 1));
 }
 
-function Tile({ to, icon: Icon, label, value, hint }: { to: string; icon: typeof FileText; label: string; value: number | string; hint?: string }) {
-  return (
-    <Link to={to} className="rounded-xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md">
-      <p className="flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" />{label}</p>
-      <p className="mt-1 font-heading text-3xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
-    </Link>
-  );
-}
-
-function Section({ title, to, cta = 'See all', children }: { title: string; to?: string; cta?: string; children: React.ReactNode }) {
-  return (
-    <section className="min-w-0">
-      <div className="mb-3 flex items-baseline justify-between gap-3"><h2 className="text-lg font-semibold">{title}</h2>{to && <Link to={to} className="text-sm font-medium text-primary hover:underline">{cta}</Link>}</div>
-      {children}
-    </section>
-  );
-}
-
 const GETTING_STARTED = [
-  { icon: FileText, title: 'Post a request', text: 'Say what you need and when. Vendors near you send their prices.', to: '/requests/new', cta: 'Post a request' },
-  { icon: Search, title: 'Or browse vendors', text: 'Look at profiles, photos, reviews and rates, then message the ones you like.', to: '/vendors', cta: 'Find vendors' },
-  { icon: Sparkles, title: 'See how it works', text: 'Chat, quotes and payment all stay on Event Karwalo, and your money is held until the job is done.', to: '/vendors/how-it-works', cta: 'Read more' },
+  { icon: FileText, tone: 'from-primary to-ek-pink', title: 'Post a request', text: 'Say what you need and when. Vendors near you send their prices.', to: '/requests/new', cta: 'Post a request' },
+  { icon: Search, tone: 'from-ek-violet to-ek-sky', title: 'Or browse vendors', text: 'Look at profiles, photos, reviews and rates, then message the ones you like.', to: '/vendors', cta: 'Find vendors' },
+  { icon: Sparkles, tone: 'from-ek-sun to-primary', title: 'See how it works', text: 'Chat, quotes and payment all stay on Event Karwalo, and your money is held until the job is done.', to: '/vendors/how-it-works', cta: 'Read more' },
 ];
 
 export function CustomerHomePage() {
@@ -85,27 +67,23 @@ export function CustomerHomePage() {
 
   return (
     <div className="space-y-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-muted-foreground">Hello, {name}</p>
-          <h1 className="mt-1 font-heading text-3xl font-semibold sm:text-4xl">Your events and hiring</h1>
-        </div>
-        <div className="flex gap-2">
-          <Button render={<Link to="/requests/new" />} nativeButton={false}><Plus />Post a request</Button>
-          <Button variant="outline" render={<Link to="/vendors" />} nativeButton={false}>Find vendors</Button>
-        </div>
-      </div>
+      <WelcomeBanner eyebrow={`Hello, ${name}`} title="Your events and hiring" actions={<>
+        <Button size="lg" render={<Link to="/requests/new" />} nativeButton={false}><Plus />Post a request</Button>
+        <Button size="lg" variant="outline" className="border-white/30 bg-white/5 text-white hover:bg-white/10 hover:text-white" render={<Link to="/vendors" />} nativeButton={false}>Find vendors</Button>
+      </>}>
+        {brandNew ? 'Post what you need, or browse vendors. Chat, quotes and payment stay on Event Karwalo.' : todos.length > 0 ? `${todos.length} thing${todos.length === 1 ? '' : 's'} could use your attention.` : 'You are all caught up.'}
+      </WelcomeBanner>
 
       {failed && <ErrorState message="We couldn't load your dashboard." onRetry={() => { void requests.refetch(); void bookings.refetch(); }} />}
 
       {brandNew && (
         <section aria-label="Getting started">
-          <h2 className="mb-3 text-lg font-semibold">Getting started</h2>
+          <h2 className="mb-3 font-display text-lg font-bold">Getting started</h2>
           <ul className="grid gap-4 md:grid-cols-3">
             {GETTING_STARTED.map((g) => (
               <li key={g.title} className="flex flex-col rounded-xl border bg-card p-5 shadow-sm">
-                <span className="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary"><g.icon className="size-5" /></span>
-                <h3 className="mt-3 font-semibold">{g.title}</h3>
+                <span className={`grid size-11 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${g.tone}`}><g.icon className="size-5" /></span>
+                <h3 className="mt-3 font-display font-bold">{g.title}</h3>
                 <p className="mt-1 flex-1 text-sm text-muted-foreground">{g.text}</p>
                 <Button className="mt-4 self-start" variant="outline" size="sm" render={<Link to={g.to} />} nativeButton={false}>{g.cta}<ArrowRight /></Button>
               </li>
@@ -117,7 +95,7 @@ export function CustomerHomePage() {
       {!brandNew && (
         <>
           <section aria-label="Needs your attention">
-            <h2 className="mb-3 text-lg font-semibold">Needs your attention</h2>
+            <h2 className="mb-3 font-display text-lg font-bold">Needs your attention</h2>
             {loading ? <Skeleton className="h-16 rounded-xl" /> : todos.length === 0
               ? <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">You are all caught up.</p>
               : (
@@ -135,15 +113,15 @@ export function CustomerHomePage() {
           </section>
 
           <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile to="/requests" icon={FileText} label="Open requests" value={open.length} hint={open.length ? 'Waiting for quotes or a choice' : undefined} />
-            <Tile to="/requests" icon={Star} label="Quotes received" value={quotes} hint={quotes ? 'Across your open requests' : 'None yet'} />
-            <Tile to="/bookings" icon={CalendarCheck} label="Upcoming bookings" value={upcoming.length} hint={upcoming[0] ? `Next: ${fmtDate(upcoming.sort((a, b) => +new Date(a.eventDate) - +new Date(b.eventDate))[0]!.eventDate)}` : undefined} />
-            <Tile to="/messages" icon={MessageSquare} label="Unread messages" value={unreadChats} hint={chats.data ? `${chats.data.length} conversation${chats.data.length === 1 ? '' : 's'}` : undefined} />
+            <StatTile to="/requests" icon={FileText} tone="coral" label="Open requests" value={open.length} hint={open.length ? 'Waiting for quotes or a choice' : undefined} />
+            <StatTile to="/requests" icon={Star} tone="sun" label="Quotes received" value={quotes} hint={quotes ? 'Across your open requests' : 'None yet'} />
+            <StatTile to="/bookings" icon={CalendarCheck} tone="mint" label="Upcoming bookings" value={upcoming.length} hint={upcoming[0] ? `Next: ${fmtDate([...upcoming].sort((a, b) => +new Date(a.eventDate) - +new Date(b.eventDate))[0]!.eventDate)}` : undefined} />
+            <StatTile to="/messages" icon={MessageSquare} tone="violet" label="Unread messages" value={unreadChats} hint={chats.data ? `${chats.data.length} conversation${chats.data.length === 1 ? '' : 's'}` : undefined} />
           </section>
 
-          <Section title="Your requests and quotes" to="/requests">
+          <Panel title="Your requests and quotes" to="/requests">
             {requests.isPending ? <Skeleton className="h-28 rounded-xl" /> : open.length === 0
-              ? <EmptyState title="No open requests" action={<Button render={<Link to="/requests/new" />} nativeButton={false}>Post a request</Button>}>Post what you need and let vendors near you send prices.</EmptyState>
+              ? <EmptyState art="requests" title="No open requests" action={<Button render={<Link to="/requests/new" />} nativeButton={false}>Post a request</Button>}>Post what you need and let vendors near you send prices.</EmptyState>
               : (
                 <ul className="grid gap-3 md:grid-cols-2">
                   {[...open].sort((a, b) => +new Date(a.biddingEndsAt) - +new Date(b.biddingEndsAt)).slice(0, 4).map((r) => (
@@ -160,18 +138,18 @@ export function CustomerHomePage() {
                   ))}
                 </ul>
               )}
-          </Section>
+          </Panel>
 
-          <Section title="Bookings" to="/bookings">
+          <Panel title="Bookings" to="/bookings">
             {bookings.isPending ? <Skeleton className="h-28 rounded-xl" /> : active.length === 0
-              ? <EmptyState title="No active bookings">When you accept a quote or an offer, the booking appears here.</EmptyState>
+              ? <EmptyState art="bookings" title="No active bookings">When you accept a quote or an offer, the booking appears here.</EmptyState>
               : <ul className="grid gap-3 md:grid-cols-2">{active.slice(0, 4).map((b) => <li key={b.id}><BookingCard b={b} payments={bookings.data!.payments} compact /></li>)}</ul>}
-          </Section>
+          </Panel>
 
           <div className="grid gap-10 lg:grid-cols-2">
-            <Section title="Recent messages" to="/messages">
+            <Panel title="Recent messages" to="/messages">
               {chats.isPending ? <Skeleton className="h-28 rounded-xl" /> : (chats.data?.length ?? 0) === 0
-                ? <EmptyState title="No messages yet">Message a vendor from their profile.</EmptyState>
+                ? <EmptyState art="messages" title="No messages yet">Message a vendor from their profile.</EmptyState>
                 : (
                   <ul className="divide-y rounded-xl border bg-card shadow-sm">
                     {chats.data!.slice(0, 4).map((c) => (
@@ -188,11 +166,11 @@ export function CustomerHomePage() {
                     ))}
                   </ul>
                 )}
-            </Section>
+            </Panel>
 
-            <Section title="Saved vendors" to="/vendors/saved">
+            <Panel title="Saved vendors" to="/vendors/saved">
               {saved.isPending ? <Skeleton className="h-28 rounded-xl" /> : (saved.data?.length ?? 0) === 0
-                ? <EmptyState title="Nothing saved yet" action={<Button variant="outline" render={<Link to="/vendors" />} nativeButton={false}>Browse vendors</Button>}><Heart className="mx-auto mb-1 size-4" />Tap the heart on a vendor to keep them here.</EmptyState>
+                ? <EmptyState art="saved" title="Nothing saved yet" action={<Button variant="outline" render={<Link to="/vendors" />} nativeButton={false}>Browse vendors</Button>}><Heart className="mx-auto mb-1 size-4" />Tap the heart on a vendor to keep them here.</EmptyState>
                 : (
                   <ul className="divide-y rounded-xl border bg-card shadow-sm">
                     {saved.data!.slice(0, 4).map((v) => (
@@ -206,7 +184,7 @@ export function CustomerHomePage() {
                     ))}
                   </ul>
                 )}
-            </Section>
+            </Panel>
           </div>
         </>
       )}

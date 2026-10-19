@@ -27,6 +27,16 @@
   --ek-danger: #c8382e;
   --ek-info: #2c6fbb;
 
+  /* The "stage" palette used by public pages and illustrations. The brand colour above stays the theme-engine default. */
+  --ek-ink: #14122e;
+  --ek-ink-2: #1f1b4d;
+  --ek-violet: #6c4bff;
+  --ek-pink: #ff4f8b;
+  --ek-sun: #ffb020;
+  --ek-mint: #14b88a;
+  --ek-sky: #38bdf8;
+  --ek-font-display: "Sora", "DM Sans", system-ui, sans-serif;
+
   --ek-radius-sm: 6px;
   --ek-radius-md: 10px;
   --ek-radius-lg: 16px;
@@ -72,7 +82,20 @@
   --sidebar-ring: var(--ek-primary);
 }
 
+.ek-light {
+  --ek-background: #faf8f5;
+  --ek-surface: #ffffff;
+  --ek-surface-muted: #f3efe9;
+  --ek-border: #e7e1d8;
+  --ek-text: #1c1a17;
+  --ek-text-muted: #6d675e;
+  --ek-shadow-sm: 0 1px 2px rgb(28 26 23 / 0.06);
+  --ek-shadow-md: 0 6px 20px -8px rgb(28 26 23 / 0.18);
+  color-scheme: light;
+}
+
 .dark {
+  color-scheme: dark;
   --ek-background: #14130f;
   --ek-surface: #1d1b17;
   --ek-surface-muted: #27241f;
@@ -119,6 +142,14 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-ek-accent: var(--ek-accent);
   --color-ek-secondary: var(--ek-secondary);
+  --color-ek-ink: var(--ek-ink);
+  --color-ek-ink-2: var(--ek-ink-2);
+  --color-ek-violet: var(--ek-violet);
+  --color-ek-pink: var(--ek-pink);
+  --color-ek-sun: var(--ek-sun);
+  --color-ek-mint: var(--ek-mint);
+  --color-ek-sky: var(--ek-sky);
+  --font-display: var(--ek-font-display);
   --color-success: var(--ek-success);
   --color-warning: var(--ek-warning);
   --color-info: var(--ek-info);
@@ -143,4 +174,83 @@
     font-family: var(--ek-font-heading);
     letter-spacing: -0.01em;
   }
+}
+
+/* ------------------------------------------------------------------ public-page effects */
+
+@layer utilities {
+  .font-display { font-family: var(--ek-font-display); letter-spacing: -0.02em; }
+  /* Coral to pink to violet, for one emphasised word in a headline. */
+  .ek-gradient-text { background: linear-gradient(95deg, color-mix(in oklab, var(--ek-primary) 78%, #ffa05a) 0%, var(--ek-pink) 52%, #9b7bff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* A dark stage with coloured light behind it. */
+  .ek-stage { background:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(108 75 255 / 0.55), transparent 60%),
+      radial-gradient(40rem 26rem at -5% 20%, rgb(255 79 139 / 0.38), transparent 60%),
+      radial-gradient(34rem 22rem at 60% 110%, rgb(255 122 69 / 0.35), transparent 60%),
+      var(--ek-ink); color: #fff; }
+  .ek-dots { background-image: radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px); background-size: 22px 22px; }
+  .ek-dots-dark { background-image: radial-gradient(rgb(20 18 46 / 0.12) 1px, transparent 1px); background-size: 22px 22px; }
+  .ek-glass { background: rgb(255 255 255 / 0.08); border: 1px solid rgb(255 255 255 / 0.16); backdrop-filter: blur(10px); }
+  .ek-card-lift { transition: transform var(--ek-motion-base) ease, box-shadow var(--ek-motion-base) ease, border-color var(--ek-motion-base) ease; }
+  .ek-card-lift:hover { transform: translateY(-3px); box-shadow: 0 18px 40px -18px rgb(20 18 46 / 0.35); }
+  .ek-float { animation: ek-float 7s ease-in-out infinite; }
+  .ek-float-slow { animation: ek-float 11s ease-in-out infinite; }
+  .ek-spin-slow { animation: ek-spin 40s linear infinite; }
+  .ek-rise { animation: ek-rise 700ms cubic-bezier(.2,.7,.2,1) both; }
+  .ek-marquee { animation: ek-marquee 38s linear infinite; }
+  .ek-pulse-ring { animation: ek-pulse 2.4s ease-out infinite; }
+}
+@keyframes ek-float { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-12px) rotate(var(--r, 0deg)); } }
+@keyframes ek-spin { to { transform: rotate(360deg); } }
+@keyframes ek-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes ek-marquee { to { transform: translateX(-50%); } }
+@keyframes ek-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 90 60 / 0.5); } 100% { box-shadow: 0 0 0 16px rgb(255 90 60 / 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .ek-float, .ek-float-slow, .ek-spin-slow, .ek-rise, .ek-marquee, .ek-pulse-ring { animation: none; }
+  .ek-card-lift { transition: none; }
+}
+
+/* ------------------------------------------------------------------ the app shell: lively canvas, cards and headings */
+
+@layer utilities {
+  /* Soft coloured light behind the page, so white cards sit on something with energy. */
+  .ek-canvas {
+    background:
+      radial-gradient(46rem 22rem at 100% -4%, rgb(108 75 255 / 0.10), transparent 62%),
+      radial-gradient(40rem 20rem at -6% 2%, rgb(255 90 60 / 0.09), transparent 62%),
+      radial-gradient(30rem 18rem at 70% 105%, rgb(20 184 138 / 0.07), transparent 60%),
+      var(--background);
+  }
+  .ek-accent-bar { background: linear-gradient(90deg, var(--ek-primary), var(--ek-pink) 55%, var(--ek-violet)); }
+}
+
+/* Inside a dashboard: headings get the display font and a small gradient bar, cards a coloured edge and soft depth. */
+.ek-app main h1 { font-family: var(--ek-font-display); letter-spacing: -0.02em; font-weight: 700; }
+.ek-app main h1::before { content: ""; display: block; width: 2.5rem; height: 4px; margin-bottom: 0.65rem; border-radius: 999px; background: linear-gradient(90deg, var(--ek-primary), var(--ek-pink) 55%, var(--ek-violet)); }
+.ek-app main .ek-stage h1::before { display: none; }
+.ek-app main > * { animation: ek-rise 480ms cubic-bezier(.2,.7,.2,1) both; }
+.ek-app main .bg-card.rounded-xl,
+.ek-app main .bg-card.rounded-2xl {
+  border-color: color-mix(in oklab, var(--border) 82%, var(--ek-primary) 18%);
+  box-shadow: 0 1px 2px rgb(20 18 46 / 0.04), 0 10px 26px -16px rgb(20 18 46 / 0.28);
+}
+@media (prefers-reduced-motion: reduce) { .ek-app main > * { animation: none; } }
+
+/*
+ * Readable brand colour. The brand orange is bright, so small text in it, or white text on it, falls just short of the 4.5:1 contrast
+ * that people with low vision need. These keep the same hue but deepen it a little where text is involved; large decorative uses
+ * (gradients, icon tiles, the logo) still use the full-strength colour. Organization palettes get the same treatment automatically.
+ */
+@layer utilities {
+  .text-primary { color: color-mix(in oklab, var(--primary) 78%, var(--foreground)); }
+  .bg-primary { background-color: color-mix(in oklab, var(--primary) 86%, #000); }
+  /* The same for status colours used as small text on their own tint (chips, badges, hints). */
+  .text-success { color: color-mix(in oklab, var(--ek-success) 70%, var(--foreground)); }
+  .text-warning { color: color-mix(in oklab, var(--ek-warning) 62%, var(--foreground)); }
+  .text-info { color: color-mix(in oklab, var(--ek-info) 72%, var(--foreground)); }
+  .text-destructive { color: color-mix(in oklab, var(--ek-danger) 78%, var(--foreground)); }
+  /* On a dark page the brand text leans lighter, so deep brand colours (purple, blue) stay readable. */
+  .dark .text-primary { color: color-mix(in oklab, var(--primary) 58%, var(--foreground)); }
+  .dark .text-destructive { color: color-mix(in oklab, var(--ek-danger) 55%, var(--foreground)); }
+  .dark .text-warning { color: color-mix(in oklab, var(--ek-warning) 70%, var(--foreground)); }
 }

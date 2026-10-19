@@ -8,7 +8,9 @@ import { Label } from '@/components/ui/label';
 import { PageHero } from '@/features/marketing/PublicLayout';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/stores/session.store';
-import { apiMessage, categoryIcon } from './vendor-ui';
+import { CategoryGlyph } from '@/components/art/Art';
+import { SceneArt } from '@/components/art/Scenes';
+import { apiMessage } from './vendor-ui';
 import { useCreateVendor, useMarketplaceEnabled, useOwnVendor, useServiceCategories } from './vendors.api';
 
 const POINTS = [
@@ -55,12 +57,11 @@ function Onboarding() {
         <legend className="text-sm font-medium">What do you offer? <span className="font-normal text-muted-foreground">(up to 5)</span></legend>
         <div className="flex flex-wrap gap-2">
           {cats.data?.map((c) => {
-            const Icon = categoryIcon(c.icon);
             const on = picked.includes(c.id);
             return (
               <button key={c.id} type="button" aria-pressed={on} onClick={() => toggle(c.id)}
-                className={cn('flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium', on ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}>
-                <Icon className="size-4" />{c.name}
+                className={cn('flex items-center gap-2 rounded-full border py-1.5 pr-3.5 pl-2 text-sm font-medium', on ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}>
+                <CategoryGlyph slug={c.slug} className="size-5" />{c.name}
               </button>
             );
           })}
@@ -101,14 +102,24 @@ export function VendorJoinPage() {
       </PageHero>
       <section className="mx-auto max-w-6xl px-5 py-12">
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {POINTS.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="rounded-xl border bg-card p-5">
-              <Icon className="size-6 text-primary" />
-              <h3 className="mt-3 font-semibold">{title}</h3>
+          {POINTS.map(({ icon: Icon, title, text }, i) => (
+            <li key={title} className="ek-card-lift rounded-2xl border bg-card p-5 shadow-sm">
+              <span className={`grid size-11 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md ${['from-primary to-ek-pink', 'from-ek-violet to-ek-sky', 'from-ek-mint to-ek-sky', 'from-ek-sun to-primary'][i % 4]}`}><Icon className="size-5" /></span>
+              <h3 className="mt-4 font-display font-bold">{title}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{text}</p>
             </li>
           ))}
         </ul>
+
+        <div className="mt-14 grid gap-8 md:grid-cols-3">
+          {([['join', 'Create your profile', 'Add your work, rates and the areas you serve.', 's'], ['leads', 'Get matched leads', 'Requests for your service in your area reach you.', 'a'], ['pay', 'Get paid on the platform', 'Your share is released after the job, minus a small fee.', 'm']] as const).map(([scene, t, d, tint]) => (
+            <div key={t} className="text-center">
+              <SceneArt name={scene} tint={tint} className="rounded-2xl border bg-card p-2 shadow-sm" />
+              <h3 className="mt-4 font-display font-bold">{t}</h3><p className="mt-1 text-sm text-muted-foreground">{d}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-6 text-center text-sm"><Link to="/vendors/how-it-works" className="font-medium text-primary hover:underline">See the whole journey, step by step</Link></p>
 
         <div className="mt-12">
           {!authed ? (
@@ -116,7 +127,7 @@ export function VendorJoinPage() {
               <h2 className="font-heading text-2xl font-semibold">Start in two minutes</h2>
               <p className="mt-1 text-sm text-muted-foreground">Create an account, then set up your profile.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-3">
-                <Button render={<Link to="/register" state={{ from: '/vendors/join' }} />} nativeButton={false}>Create an account</Button>
+                <Button render={<Link to="/register?as=vendor" state={{ from: '/vendors/join' }} />} nativeButton={false}>Create an account</Button>
                 <Button variant="outline" render={<Link to="/login" state={{ from: '/vendors/join' }} />} nativeButton={false}>I already have one</Button>
               </div>
             </div>

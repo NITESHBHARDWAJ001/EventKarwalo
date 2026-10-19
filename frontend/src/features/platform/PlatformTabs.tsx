@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { StatTile } from '@/components/dashboard';
 import { useOrg } from '@/hooks/useOrg';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/utils/format';
@@ -17,16 +18,6 @@ import {
 
 const selectClass = 'h-9 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-
-function Stat({ icon: Icon, label, value, hint }: { icon: typeof Users; label: string; value: string | number; hint?: string }) {
-  return (
-    <div className="rounded-xl border bg-card p-4 shadow-sm">
-      <p className="flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" />{label}</p>
-      <p className="mt-1 font-heading text-3xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
 
 /** Where to look first: the things waiting on a decision, then the platform's numbers. */
 export function PlatformOverview({ onGo }: { onGo: (tab: string) => void }) {
@@ -57,10 +48,10 @@ export function PlatformOverview({ onGo }: { onGo: (tab: string) => void }) {
       </section>
 
       <section aria-label="Platform numbers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={Building2} label="Organizations" value={o.totals.organizations} hint={o.totals.organizationsInactive ? `${o.totals.organizationsInactive} inactive` : undefined} />
-        <Stat icon={Users} label="People" value={o.totals.users} hint={o.totals.usersInactive ? `${o.totals.usersInactive} deactivated` : undefined} />
-        <Stat icon={CalendarDays} label="Events" value={o.totals.events} hint={Object.entries(o.totals.eventsByStatus).map(([s, n]) => `${n} ${s.toLowerCase()}`).join(' · ') || undefined} />
-        <Stat icon={Store} label="Live vendors" value={m.vendors.active} hint={`${m.vendors.pending} waiting · ${m.vendors.suspended + m.vendors.blocked} hidden or blocked`} />
+        <StatTile tone="violet" icon={Building2} label="Organizations" value={o.totals.organizations} hint={o.totals.organizationsInactive ? `${o.totals.organizationsInactive} inactive` : undefined} />
+        <StatTile tone="coral" icon={Users} label="People" value={o.totals.users} hint={o.totals.usersInactive ? `${o.totals.usersInactive} deactivated` : undefined} />
+        <StatTile tone="mint" icon={CalendarDays} label="Events" value={o.totals.events} hint={Object.entries(o.totals.eventsByStatus).map(([s, n]) => `${n} ${s.toLowerCase()}`).join(' · ') || undefined} />
+        <StatTile tone="sun" icon={Store} label="Live vendors" value={m.vendors.active} hint={`${m.vendors.pending} waiting · ${m.vendors.suspended + m.vendors.blocked} hidden or blocked`} />
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -98,7 +89,7 @@ export function PlatformOverview({ onGo }: { onGo: (tab: string) => void }) {
 
       <section>
         <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Newest organizations</h2><button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => onGo('organizations')}>See all</button></div>
-        {o.recentOrganizations.length === 0 ? <EmptyState title="No organizations yet">Organizations appear here when they sign up.</EmptyState> : (
+        {o.recentOrganizations.length === 0 ? <EmptyState art="people" title="No organizations yet">Organizations appear here when they sign up.</EmptyState> : (
           <ul className="divide-y rounded-xl border bg-card">
             {o.recentOrganizations.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
@@ -131,7 +122,7 @@ export function OrganizationsTab() {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {isPending && <ListSkeleton rows={3} />}
       {isError && <ErrorState message="Could not load organizations." onRetry={() => void refetch()} />}
-      {data && (data.length === 0 ? <EmptyState title="No organizations match">Try a different search.</EmptyState> : (
+      {data && (data.length === 0 ? <EmptyState art="search" title="No organizations match">Try a different search.</EmptyState> : (
         <ul className={cn('divide-y rounded-xl border bg-card shadow-sm', isPlaceholderData && 'opacity-60')}>
           {data.map((o) => (
             <li key={o.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -170,7 +161,7 @@ export function UsersTab({ selfEmail }: { selfEmail?: string }) {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {isPending && <ListSkeleton rows={4} />}
       {isError && <ErrorState message="Could not load people." onRetry={() => void refetch()} />}
-      {data && (data.users.length === 0 ? <EmptyState title="No one matches">Try a different search.</EmptyState> : (
+      {data && (data.users.length === 0 ? <EmptyState art="people" title="No one matches">Try a different search.</EmptyState> : (
         <ul className={cn('divide-y rounded-xl border bg-card shadow-sm', isPlaceholderData && 'opacity-60')}>
           {data.users.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -268,7 +259,7 @@ export function ActivityTab() {
       </form>
       {isPending && <ListSkeleton />}
       {isError && <ErrorState message="Could not load activity." onRetry={() => void refetch()} />}
-      {data && (data.items.length === 0 ? <EmptyState title="Nothing here">No activity matches.</EmptyState> : (
+      {data && (data.items.length === 0 ? <EmptyState art="search" title="Nothing here">No activity matches.</EmptyState> : (
         <ul className={cn('divide-y rounded-xl border bg-card shadow-sm', isPlaceholderData && 'opacity-60')}>
           {data.items.map((a) => (
             <li key={a.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 p-4">

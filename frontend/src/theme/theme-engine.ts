@@ -1,3 +1,4 @@
+import { paletteOf, useAppearance, type Mode } from '@/stores/appearance.store';
 import { DEFAULT_THEME, type ThemeConfig, type ThemeOverride } from './theme.schema';
 
 const RADIUS: Record<ThemeConfig['radius'], [string, string, string]> = {
@@ -82,10 +83,29 @@ export function resolveMode(mode: ThemeConfig['mode']): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+/** The class that pins a branded page (an event microsite) to the organizer's chosen mode, whatever the visitor prefers for the app. */
+export const modeClass = (mode: ThemeConfig['mode']) => (resolveMode(mode) === 'dark' ? 'dark' : 'ek-light');
+
+let rootTheme: ThemeConfig = DEFAULT_THEME;
+
+/** The visitor's own appearance (mode and palette) on top of a theme. Sunset leaves the theme's colours alone. */
+function withPersonalLook(theme: ThemeConfig): { theme: ThemeConfig; dark: boolean } {
+  const { mode, palette } = useAppearance.getState();
+  const p = palette === 'sunset' ? null : paletteOf(palette);
+  return { theme: p ? { ...theme, primary: p.primary, secondary: p.secondary, accent: p.accent } : theme, dark: resolveMode(mode as Mode as ThemeConfig['mode']) === 'dark' };
+}
+
 /** Apply a theme to an element (document root by default; a wrapper for public event pages). */
 export function applyTheme(theme: ThemeConfig, target: HTMLElement = document.documentElement): void {
+  const isRoot = target === document.documentElement;
+  let dark = resolveMode(theme.mode) === 'dark';
+  if (isRoot) {
+    rootTheme = theme;
+    const mine = withPersonalLook(theme);
+    theme = mine.theme; dark = mine.dark; // on the app itself, the person's choice wins over the organization's mode
+  }
   for (const [k, v] of Object.entries(themeToCssVars(theme))) target.style.setProperty(k, v);
-  target.classList.toggle('dark', resolveMode(theme.mode) === 'dark');
+  target.classList.toggle('dark', dark);
   if (target === document.documentElement && theme.faviconUrl) {
     let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!link) {
@@ -98,3 +118,10 @@ export function applyTheme(theme: ThemeConfig, target: HTMLElement = document.do
 }
 
 export { DEFAULT_THEME };
+
+/** Re-apply the current theme whenever the person changes their look, or the system switches between light and dark. */
+export function watchAppearance(): void {
+  useAppearance.subscribe(() => applyTheme(rootTheme));
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (useAppearance.getState().mode === 'system') applyTheme(rootTheme); });
+  applyTheme(rootTheme);
+}

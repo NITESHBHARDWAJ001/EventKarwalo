@@ -10,12 +10,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Sora:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Sora:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      /* Apply the saved light/dark choice and palette before the page paints, so there is no flash. */
+      (function () {
+        try {
+          var a = JSON.parse(localStorage.getItem('ek-appearance') || '{}');
+          var d = a.mode === 'dark' || (a.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', d);
+          var P = { ocean: ['#0B7DC2', '#0A2A4A', '#22D3EE'], forest: ['#12803F', '#0E2E20', '#FACC15'], berry: ['#B02BC4', '#2A1146', '#FB7185'] }[a.palette];
+          if (P) { var st = document.documentElement.style; st.setProperty('--ek-primary', P[0]); st.setProperty('--ek-primary-fg', '#ffffff'); st.setProperty('--ek-secondary', P[1]); st.setProperty('--ek-accent', P[2]); }
+        } catch (e) {}
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

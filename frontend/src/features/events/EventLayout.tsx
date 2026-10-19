@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useParams, Link } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, MapPin } from 'lucide-react';
 import { ApiError } from '@/api/client';
+import { Confetti } from '@/components/art/Art';
 import { ErrorState, ListSkeleton, PermissionDenied } from '@/components/states';
 import { useOrg } from '@/hooks/useOrg';
 import { PERMISSIONS } from '@/config/permissions';
@@ -51,25 +52,29 @@ export function EventLayout() {
         <ArrowLeft className="size-4" /> All events
       </Link>
 
-      <header className="mt-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-semibold">{event.name}</h1>
-          <StatusBadge status={event.status} />
+      <header className="ek-stage relative mt-4 overflow-hidden rounded-2xl p-6 shadow-lg sm:p-8">
+        <div className="ek-dots absolute inset-0 opacity-40" aria-hidden />
+        <Confetti className="absolute -top-4 right-0 hidden h-60 w-[26rem] opacity-60 sm:block" />
+        <div className="relative">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-2xl font-bold sm:text-4xl">{event.name}</h1>
+            <StatusBadge status={event.status} onDark />
+          </div>
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/80">
+            {dates && <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4 text-ek-sun" />{dates}</span>}
+            {event.location && <span className="inline-flex items-center gap-1.5"><MapPin className="size-4 text-ek-sun" />{event.location}</span>}
+          </p>
         </div>
-        <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
-          {dates && <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" />{dates}</span>}
-          {event.location && <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" />{event.location}</span>}
-        </p>
       </header>
 
-      <nav className="mt-6 flex gap-1 overflow-x-auto border-b" aria-label="Event sections">
+      <nav className="mt-5 flex gap-1 overflow-x-auto rounded-2xl border bg-card p-1.5 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Event sections">
         {tabs.map((t) => (
           <NavLink
             key={t.to}
             to={`${base}/${t.to}`}
             className={({ isActive }) => cn(
-              '-mb-px shrink-0 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-              isActive && 'border-primary text-foreground',
+              'shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground',
+              isActive && 'bg-gradient-to-b from-primary to-[color-mix(in_oklab,var(--primary)_80%,var(--ek-pink))] text-primary-foreground shadow-[0_6px_14px_-8px_var(--primary)] hover:bg-primary hover:text-primary-foreground',
             )}
           >
             {t.label}

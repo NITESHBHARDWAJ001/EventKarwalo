@@ -12,7 +12,7 @@ import type { FormDefinition } from '@/features/forms/engine/form-definition';
 import type { AnswerMap } from '@/features/forms/engine/form-engine';
 import { sharedFormUploader } from '@/features/forms/upload';
 import type { ThemeConfig } from '@/theme/theme.schema';
-import { resolveMode, themeStyle } from '@/theme/theme-engine';
+import { modeClass, themeStyle } from '@/theme/theme-engine';
 import { cn } from '@/lib/utils';
 import { publicUrl } from '@/utils/public-url';
 
@@ -86,7 +86,7 @@ export function PublicFormPage() {
 
   const { form, event, organizer, theme, note, allowDrafts, state } = data;
   const wrap = (children: React.ReactNode) => (
-    <div className={cn('min-h-screen bg-background text-foreground', resolveMode(theme.mode) === 'dark' && 'dark')} style={themeStyle(theme)}>
+    <div className={cn('min-h-screen bg-background text-foreground', modeClass(theme.mode))} style={themeStyle(theme)}>
       <div className="mx-auto max-w-2xl px-5 py-10 sm:py-14">
         <Link to={`/e/${event.slug}`} className="inline-flex items-center gap-2.5 text-sm text-muted-foreground hover:text-foreground">
           {organizer.logoUrl ? <img src={organizer.logoUrl} alt="" className="size-7 rounded-md object-cover" /> : <BrandMark className="size-7" />}

@@ -56,7 +56,7 @@ export function MobileTabBar({ items, onSignOut }: { items: NavItem[]; onSignOut
           <NavLink key={id} to={to} end={to === items[0]?.to} className={({ isActive }) => tabClass(isActive)}>
             {({ isActive }) => (
               <>
-                <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', isActive && 'bg-primary/10')}><Icon className="size-5" /></span>
+                <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', isActive && 'bg-gradient-to-br from-primary to-ek-pink text-white shadow-md')}><Icon className="size-5" /></span>
                 <span className="w-full truncate text-center">{short ?? label}</span>
               </>
             )}

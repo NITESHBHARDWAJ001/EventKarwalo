@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { Scene, type SceneKind } from '@/components/art/Art';
 
 type Tone = 'empty' | 'error' | 'denied' | 'offline';
 
@@ -27,10 +28,10 @@ function Illustration({ tone }: { tone: Tone }) {
   );
 }
 
-function StatePanel({ tone, title, children, action }: { tone: Tone; title: string; children?: ReactNode; action?: ReactNode }) {
+function StatePanel({ tone, title, children, action, art }: { tone: Tone; title: string; children?: ReactNode; action?: ReactNode; art?: SceneKind }) {
   return (
-    <div className="mx-auto flex max-w-sm flex-col items-center px-4 py-16 text-center">
-      <Illustration tone={tone} />
+    <div className="mx-auto flex max-w-sm flex-col items-center px-4 py-14 text-center">
+      {tone === 'empty' ? <Scene kind={art ?? 'generic'} /> : <Illustration tone={tone} />}
       <h2 className="mt-5 text-xl font-semibold">{title}</h2>
       {children && <p className="mt-1.5 text-sm text-muted-foreground">{children}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -38,7 +39,7 @@ function StatePanel({ tone, title, children, action }: { tone: Tone; title: stri
   );
 }
 
-export const EmptyState = (p: { title: string; children?: ReactNode; action?: ReactNode }) => <StatePanel tone="empty" {...p} />;
+export const EmptyState = (p: { title: string; children?: ReactNode; action?: ReactNode; art?: SceneKind }) => <StatePanel tone="empty" {...p} />;
 
 export const PermissionDenied = () => (
   <StatePanel tone="denied" title="This area isn't available to you">

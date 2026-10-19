@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { RatingBadge } from '@/features/reviews/Stars';
 import { PRICE_UNIT_LABEL, type PriceUnit, type VendorCardData } from './vendors.api';
 import { SaveHeart } from './vendor-extras-ui';
+import { CategoryGlyph } from '@/components/art/Art';
 
 const ICONS: Record<string, LucideIcon> = {
   camera: Camera, video: Video, utensils: Utensils, music: Music, flower: Flower2, building: Building2, sparkles: Sparkles,
@@ -58,7 +59,7 @@ export function VendorCard({ v, pin }: { v: VendorCardData; pin?: string }) {
       <div className="relative aspect-[16/9] bg-muted">
         {(v.previewImageUrl ?? v.coverUrl)
           ? <img src={(v.previewImageUrl ?? v.coverUrl)!} alt="" loading="lazy" className="size-full object-cover" />
-          : <div className="grid size-full place-items-center text-muted-foreground"><Camera className="size-8 opacity-40" /></div>}
+          : <div className="ek-stage ek-dots grid size-full place-items-center"><CategoryGlyph slug={v.categories[0]?.slug} className="size-16 drop-shadow-lg" /></div>}
         {v.verified && <VerifiedBadge className="absolute top-2.5 left-2.5 bg-background/95 shadow-sm" />}
       </div>
       <div className="flex flex-1 flex-col p-4">

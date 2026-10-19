@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, MapPin, Menu, X } from 'lucide-react';
 import { BrandMark } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { resolveMode, themeStyle } from '@/theme/theme-engine';
+import { modeClass, themeStyle } from '@/theme/theme-engine';
 import { formatDateRange } from '@/utils/format';
 import { EventActions } from './EventActions';
 import { BlockFrame, EditorContext, type FrameHeading } from './blocks/BlockFrame';
@@ -113,7 +113,6 @@ function BlockView({ block, data, preview, tone, heading }: { block: PublicBlock
 export function PublicEventView({ data, preview = false }: { data: PublicEvent; preview?: boolean }) {
   const { event, hero, theme } = data;
   const editor = useContext(EditorContext);
-  const dark = resolveMode(theme.mode) === 'dark';
   const canRegister = data.registration?.available === true;
   const sidebar = data.layout === 'sidebar';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -182,7 +181,7 @@ export function PublicEventView({ data, preview = false }: { data: PublicEvent; 
   );
 
   return (
-    <div style={themeStyle(theme)} className={cn('min-h-screen bg-background text-foreground', dark && 'dark', sidebar && 'lg:flex')}>
+    <div style={themeStyle(theme)} className={cn('min-h-screen bg-background text-foreground', modeClass(theme.mode), sidebar && 'lg:flex')}>
       {sidebar && (
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 overflow-y-auto border-r bg-card/50 px-4 py-6 lg:flex">
           <a href="#top" className="flex items-center gap-2.5 px-2">{logo}<span className="font-heading text-lg leading-tight font-semibold">{event.name}</span></a>

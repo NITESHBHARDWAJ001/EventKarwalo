@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, FullScreenLoader } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { QrImage } from '@/components/QrImage';
 import { cn } from '@/lib/utils';
-import { resolveMode, themeStyle } from '@/theme/theme-engine';
+import { modeClass, themeStyle } from '@/theme/theme-engine';
 import { formatDateRange, formatDateTime } from '@/utils/format';
 import { PublicEventView } from './PublicEventView';
 import { usePublicEvent, useRegistrationStatus, type RegistrationStatus } from './public.api';
@@ -75,7 +75,7 @@ export function RegistrationStatusPage() {
   const terminalBad = s.status === 'not_approved' || s.status === 'closed';
 
   return (
-    <div className={cn('min-h-screen bg-background px-5 py-12 text-foreground', theme && resolveMode(theme.mode) === 'dark' && 'dark')} style={theme ? themeStyle(theme) : undefined}>
+    <div className={cn('min-h-screen bg-background px-5 py-12 text-foreground', theme ? modeClass(theme.mode) : 'ek-light')} style={theme ? themeStyle(theme) : undefined}>
       <div className="mx-auto max-w-lg">
         <Link to={`/e/${slug}`} className="text-sm text-muted-foreground hover:text-foreground">← {s.event.name}</Link>
         <div className="mt-6 rounded-2xl border bg-card p-8 text-center shadow-sm" role="status">

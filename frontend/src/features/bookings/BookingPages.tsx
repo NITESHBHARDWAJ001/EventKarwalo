@@ -10,7 +10,7 @@ function BookingList({ as }: { as: BookingRole }) {
   if (isError) return <ErrorState message="We couldn't load your bookings." onRetry={() => void refetch()} />;
   if (data.bookings.length === 0) {
     return as === 'customer'
-      ? <EmptyState title="No bookings yet">When you accept a vendor's offer or choose a bid, the booking appears here. <Link to="/vendors" className="font-medium text-primary hover:underline">Browse vendors</Link></EmptyState>
+      ? <EmptyState art="bookings" title="No bookings yet">When you accept a vendor's offer or choose a bid, the booking appears here. <Link to="/vendors" className="font-medium text-primary hover:underline">Browse vendors</Link></EmptyState>
       : <EmptyState title="No bookings yet">Offers you send from a chat, and bids that customers accept, show up here.</EmptyState>;
   }
   const active = data.bookings.filter((b) => ['OFFERED', 'AWAITING_PAYMENT', 'PAID', 'DISPUTED'].includes(b.status));

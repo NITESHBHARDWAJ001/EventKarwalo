@@ -161,7 +161,7 @@ export function MessagesView({ side, base }: { side: ChatSide; base: string }) {
         {list.isPending && <div className="space-y-3 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>}
         {list.isError && <ErrorState message="We couldn't load your messages." onRetry={() => void list.refetch()} />}
         {list.data && (list.data.length === 0
-          ? <EmptyState title="No messages yet">{side === 'vendor' ? 'When someone messages you from your profile, it shows up here.' : <>Find a vendor and send a message from their profile. <Link to="/vendors" className="font-medium text-primary hover:underline">Browse vendors</Link></>}</EmptyState>
+          ? <EmptyState art="messages" title="No messages yet">{side === 'vendor' ? 'When someone messages you from your profile, it shows up here.' : <>Find a vendor and send a message from their profile. <Link to="/vendors" className="font-medium text-primary hover:underline">Browse vendors</Link></>}</EmptyState>
           : <ThreadList items={list.data} activeId={conversationId} base={base} />)}
       </aside>
       <section className={cn('min-h-0', !conversationId && 'hidden lg:grid lg:place-items-center')}>

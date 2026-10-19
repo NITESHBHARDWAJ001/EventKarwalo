@@ -592,7 +592,9 @@ Environment variables (see `.env.example`):
 
 **Database changes:** write the migration SQL by hand, then `npx prisma migrate deploy`. Stop the dev server before `prisma generate` on Windows. Production: `npm run deploy:db` (migrations plus the core seed). Demo seeds (`prisma:seed:vendors`, `prisma:seed:marketplace`) are development only.
 
-**Using Supabase:** it is plain PostgreSQL, so the code does not change. Add `directUrl = env("DIRECT_URL")` to the datasource, use the pooled address (port 6543, `?pgbouncer=true&connection_limit=1`) as `DATABASE_URL` for the running app, and the direct address (port 5432) as `DIRECT_URL` for migrations. Keep Supabase's public data API off or locked with Row Level Security and no policies, because the backend is the only intended client.
+**Two database modes (local and Supabase):** `backend/.env` holds both profiles; `npm run db:local` or `npm run db:supabase` copies the chosen one into `DATABASE_URL` and `DIRECT_URL` (the schema already declares `directUrl`). Restart the backend after switching. Each database has its own data and its own migration history, so run `npx prisma migrate deploy` once after first switching to a new one.
+
+**Using Supabase:** it is plain PostgreSQL, so the code does not change. The datasource uses the pooled address (port 6543, `?pgbouncer=true&connection_limit=1`) as `DATABASE_URL` for the running app, and the direct address (port 5432) as `DIRECT_URL` for migrations. Keep Supabase's public data API off or locked with Row Level Security and no policies, because the backend is the only intended client.
 
 ---
 

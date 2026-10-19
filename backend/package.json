@@ -16,6 +16,8 @@
     "prisma:seed:core": "tsx prisma/seed-core.ts",
     "prisma:seed:vendors": "tsx prisma/seed-vendors.ts",
     "prisma:seed:marketplace": "tsx prisma/seed-marketplace-demo.ts",
+    "db:local": "node scripts/db-mode.mjs local",
+    "db:supabase": "node scripts/db-mode.mjs supabase",
     "deploy:db": "prisma migrate deploy && tsx prisma/seed-core.ts"
   },
   "prisma": {

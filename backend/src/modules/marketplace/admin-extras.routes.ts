@@ -7,6 +7,8 @@ import { PERMISSIONS as P } from '../permissions/permission-keys';
 import { closeRequestAsAdmin, adminContext, adminList, adminResolve, resolveSchema } from '../reports/reports.service';
 import { loadVendor } from '../vendors/public-vendors.service';
 import { revealForPayout } from '../vendors/payout-account.service';
+import * as kyc from '../kyc/kyc.service';
+import { sendFile } from '../kyc/kyc.routes';
 
 /** More platform-admin tools for the marketplace. Mounted inside the admin router, which already requires a signed-in person. */
 export const adminExtrasRouter = Router();
@@ -44,5 +46,14 @@ adminExtrasRouter.post('/requests/:id/close', manage, handler(async (req, res) =
 adminExtrasRouter.get('/reports', manage, handler(async (req, res) => { res.json(await adminList(z.enum(['OPEN', 'RESOLVED', 'DISMISSED']).optional().parse(req.query.status))); }));
 adminExtrasRouter.get('/reports/:id/context', manage, handler(async (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(await adminContext(req.params.id as string)); }));
 adminExtrasRouter.post('/reports/:id/resolve', manage, handler(async (req, res) => { await adminResolve(req.user!.id, req.params.id as string, resolveSchema.parse(req.body)); res.status(204).end(); }));
+
+// Vendor verification (KYC): the queue, one submission in full, its documents, and the decision.
+adminExtrasRouter.get('/kyc', manage, handler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await kyc.adminList(z.enum(['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'CHANGES_REQUESTED']).optional().parse(req.query.status)));
+}));
+adminExtrasRouter.get('/kyc/:vendorId', manage, handler(async (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(await kyc.adminDetail(req.user!.id, req.params.vendorId as string)); }));
+adminExtrasRouter.get('/kyc/:vendorId/documents/:docId', manage, handler(async (req, res) => { sendFile(res, await kyc.adminDocument(req.user!.id, req.params.vendorId as string, req.params.docId as string)); }));
+adminExtrasRouter.post('/kyc/:vendorId/decision', manage, handler(async (req, res) => { await kyc.adminDecide(req.user!.id, req.params.vendorId as string, kyc.decisionSchema.parse(req.body)); res.status(204).end(); }));
 
 export const notFound = () => HttpError.notFound();

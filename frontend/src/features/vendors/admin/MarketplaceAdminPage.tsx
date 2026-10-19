@@ -13,7 +13,10 @@ import { cn } from '@/lib/utils';
 import { apiMessage } from '../vendor-ui';
 import { useSearchParams } from 'react-router-dom';
 import { AnalyticsAdmin } from './AnalyticsAdmin';
+import { KycAdmin } from './KycAdmin';
 import { MoneyAdmin } from './MoneyAdmin';
+import { RulesAdmin } from './RulesAdmin';
+import { useKycQueue } from '../kyc.api';
 import { ReportsAdmin, RequestsAdmin } from './ReportsAdmin';
 import { ReviewsAdmin } from '@/features/reviews/ReviewViews';
 import { StatusChip } from '../dashboard/vendor-dashboard-ui';
@@ -132,7 +135,7 @@ function Categories() {
   );
 }
 
-const SECTIONS = [['analytics', 'Analytics'], ['vendors', 'Vendors'], ['requests', 'Requests'], ['reports', 'Reports'], ['money', 'Money'], ['content', 'Reviews and services']] as const;
+const SECTIONS = [['analytics', 'Analytics'], ['vendors', 'Vendors'], ['verification', 'Verification'], ['requests', 'Requests'], ['reports', 'Reports'], ['money', 'Money'], ['content', 'Reviews and services']] as const;
 type Section = (typeof SECTIONS)[number][0];
 
 export function MarketplaceAdminPage() {
@@ -144,6 +147,7 @@ export function MarketplaceAdminPage() {
   const overview = useMarketplaceAdmin();
   const vendors = useAdminVendors(status, q);
   const toggle = useAdminMutation(toggleMarketplace);
+  const kycWaiting = useKycQueue('SUBMITTED').data?.length ?? 0;
 
   if (!can(PERMISSIONS.PLATFORM_MANAGE)) return <PermissionDenied />;
   const counts = overview.data?.counts ?? {};
@@ -167,13 +171,14 @@ export function MarketplaceAdminPage() {
         {SECTIONS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={section === k} onClick={() => setParams(k === 'analytics' ? {} : { tab: k }, { replace: true })}
             className={cn('-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium', section === k ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-            {label}{k === 'vendors' && counts.PENDING ? ` (${counts.PENDING})` : ''}{k === 'reports' && overview.data?.reportsOpen ? ` (${overview.data.reportsOpen})` : ''}
+            {label}{k === 'vendors' && counts.PENDING ? ` (${counts.PENDING})` : ''}{k === 'verification' && kycWaiting ? ` (${kycWaiting})` : ''}{k === 'reports' && overview.data?.reportsOpen ? ` (${overview.data.reportsOpen})` : ''}
           </button>
         ))}
       </nav>
 
       {section === 'analytics' && <AnalyticsAdmin />}
-      {section === 'money' && <MoneyAdmin />}
+      {section === 'money' && <><MoneyAdmin /><RulesAdmin /></>}
+      {section === 'verification' && <KycAdmin />}
       {section === 'reports' && <ReportsAdmin />}
       {section === 'requests' && <RequestsAdmin />}
 

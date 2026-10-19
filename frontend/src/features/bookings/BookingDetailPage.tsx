@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBookingDetail } from '@/features/vendors/extras.api';
 import { rupees } from '@/features/vendors/vendor-ui';
+import { QuoteView } from '@/features/quotes/QuoteView';
 import { BookingCard } from './BookingCard';
 import { useBookings } from './bookings.api';
 
@@ -40,6 +41,13 @@ export function BookingDetailPage() {
       <h1 className="font-heading text-3xl font-semibold print:hidden">{b.title}</h1>
       <div className="print:hidden"><BookingCard b={live} hideLink payments={list.data?.payments ?? { open: true, test: false }} /></div>
 
+      {b.details && (
+        <section className="print:hidden">
+          <h2 className="mb-3 font-semibold">What was agreed</h2>
+          <div className="rounded-xl border bg-card p-4"><QuoteView details={b.details} amount={b.amount} eventDate={b.eventDate} showPlan={false} /></div>
+        </section>
+      )}
+
       <section className="print:hidden">
         <h2 className="mb-3 font-semibold">What happened</h2>
         {timeline.length === 0 ? <p className="text-sm text-muted-foreground">Nothing yet.</p> : (
@@ -64,7 +72,12 @@ export function BookingDetailPage() {
         <section className="print:hidden">
           <h2 className="mb-2 font-semibold">Payments</h2>
           <ul className="divide-y rounded-xl border bg-card text-sm">
-            {payments.map((p, i) => <li key={p.id ?? i} className="flex justify-between px-4 py-2.5"><span>{when(p.createdAt)}</span><span>{rupees(p.amount)} · {p.status.toLowerCase()}</span></li>)}
+            {payments.map((p, i) => (
+              <li key={p.id ?? i} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5">
+                <span>{p.installment?.label ?? 'Payment'} <span className="text-muted-foreground">· {when(p.createdAt)}</span></span>
+                <span>{rupees(p.amount)} · {p.status === 'PARTIALLY_REFUNDED' ? `${rupees(p.refundedAmount ?? 0)} refunded` : p.status.toLowerCase().replace('_', ' ')}</span>
+              </li>
+            ))}
           </ul>
         </section>
       )}
@@ -81,7 +94,8 @@ export function BookingDetailPage() {
             <div><dt className="text-muted-foreground">For</dt><dd className="font-medium">{receipt.title}</dd></div>
             <div><dt className="text-muted-foreground">Event date</dt><dd className="font-medium">{dateOnly(receipt.eventDate)}</dd></div>
             <div><dt className="text-muted-foreground">Paid on</dt><dd className="font-medium">{receipt.paidAt ? dateOnly(receipt.paidAt) : '-'}</dd></div>
-            <div><dt className="text-muted-foreground">Amount</dt><dd className="font-medium">{rupees(receipt.amount)}{receipt.refunded && ' (refunded)'}</dd></div>
+            <div><dt className="text-muted-foreground">Price</dt><dd className="font-medium">{rupees(receipt.amount)}</dd></div>
+            {receipt.paid != null && <div><dt className="text-muted-foreground">Paid so far</dt><dd className="font-medium">{rupees(receipt.paid)}{receipt.refunded && ' (after refunds)'}</dd></div>}
             {receipt.platformFee != null && receipt.youReceive != null && (
               <>
                 <div><dt className="text-muted-foreground">Platform fee</dt><dd className="font-medium">{rupees(receipt.platformFee)}</dd></div>

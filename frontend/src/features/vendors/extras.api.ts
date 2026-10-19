@@ -107,9 +107,9 @@ export const adminVendorPreview = (id: string) => api<{ vendor: PublicVendor }>(
 export interface BookingDetail {
   booking: import('@/features/bookings/bookings.api').Booking;
   timeline: { at: string; label: string }[];
-  payments?: { id?: string; amount: number; status: string; createdAt: string }[];
+  payments?: { id?: string; amount: number; refundedAmount?: number; status: string; createdAt: string; installment?: { label: string; seq: number } | null }[];
   payout?: { amount: number; status: 'PENDING' | 'PAID'; reference: string | null; paidAt: string | null } | null;
-  receipt: { number: string; customer: string; vendor: string; title: string; amount: number; eventDate: string; paidAt: string | null; refunded: boolean; platformFee?: number; youReceive?: number } | null;
+  receipt: { number: string; customer: string; vendor: string; title: string; amount: number; eventDate: string; paidAt: string | null; refunded: boolean; paid?: number; platformFee?: number; youReceive?: number } | null;
 }
 export const useBookingDetail = (id: string) => useQuery({ queryKey: ['bookings', 'detail', id], queryFn: () => api<BookingDetail>(`/bookings/${id}`), retry: false });
 

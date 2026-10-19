@@ -8,7 +8,8 @@
  * All demo logins use the password EventKarwalo@123.
  */
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type KycDocKind, type KycEntity, type KycStatus } from '@prisma/client';
+import { encryptBytes, encryptText } from '../src/common/utils/crypto';
 
 const prisma = new PrismaClient();
 const API = process.env.API_URL ?? 'http://localhost:4000/api/v1';
@@ -63,8 +64,53 @@ async function reset() {
   await prisma.notification.deleteMany({ where: { userId: { in: vendorUsers.map((u) => u.id) } } });
   await prisma.vendorUnavailableDate.deleteMany({});
   await prisma.vendorPayoutAccount.deleteMany({});
+  await prisma.vendorKyc.deleteMany({});
   await prisma.marketplaceStrike.deleteMany({ where: { userId: { in: vendorUsers.map((u) => u.id) } } });
   console.log(`Removed ${ids.length} demo customers and their activity.`);
+}
+
+// ------------------------------------------------------------------ verification (KYC)
+
+/** A one-pixel PNG, standing in for a scanned document. */
+const SAMPLE_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const DOCS: Record<KycEntity, KycDocKind[]> = {
+  INDIVIDUAL: ['PAN_CARD', 'ADDRESS_PROOF'], PROPRIETORSHIP: ['PAN_CARD', 'ADDRESS_PROOF'],
+  PARTNERSHIP: ['PAN_CARD', 'BUSINESS_PROOF', 'ADDRESS_PROOF'], COMPANY: ['PAN_CARD', 'BUSINESS_PROOF', 'ADDRESS_PROOF'],
+};
+const KYC: { email: string; status: KycStatus; entity: KycEntity; legal: string; pan: string; city: string; state: string; pin: string; note?: string }[] = [
+  { email: 'lens@vendors.dev', status: 'APPROVED', entity: 'PROPRIETORSHIP', legal: 'Rhea Kulkarni', pan: 'AKLPK1234R', city: 'Pune', state: 'Maharashtra', pin: '411045' },
+  { email: 'spice@vendors.dev', status: 'APPROVED', entity: 'PARTNERSHIP', legal: 'Spice Route Caterers LLP', pan: 'AAFFS4321K', city: 'Pune', state: 'Maharashtra', pin: '411014' },
+  { email: 'groove@vendors.dev', status: 'APPROVED', entity: 'INDIVIDUAL', legal: 'Aditya Rao', pan: 'BCDPR5678G', city: 'Pune', state: 'Maharashtra', pin: '411045' },
+  { email: 'nightowl@vendors.dev', status: 'APPROVED', entity: 'INDIVIDUAL', legal: 'Karan Mehta', pan: 'CDEPM2468H', city: 'Pune', state: 'Maharashtra', pin: '411001' },
+  { email: 'banyan@vendors.dev', status: 'APPROVED', entity: 'COMPANY', legal: 'Banyan Hospitality Pvt Ltd', pan: 'AABCB1357D', city: 'Pune', state: 'Maharashtra', pin: '411014' },
+  { email: 'glow@vendors.dev', status: 'APPROVED', entity: 'INDIVIDUAL', legal: 'Meera Joshi', pan: 'DEFPJ9753L', city: 'Pune', state: 'Maharashtra', pin: '411001' },
+  { email: 'petals@vendors.dev', status: 'APPROVED', entity: 'PROPRIETORSHIP', legal: 'Lakshmi Nair', pan: 'EFGPN8642M', city: 'Bengaluru', state: 'Karnataka', pin: '560001' },
+  // the review queue: one waiting for a decision, one sent back with a note
+  { email: 'beats@vendors.dev', status: 'CHANGES_REQUESTED', entity: 'INDIVIDUAL', legal: 'Dev Malhotra', pan: 'FGHPM1122N', city: 'Pune', state: 'Maharashtra', pin: '411045', note: 'The address proof is cut off at the edge. Please upload the whole page.' },
+  { email: 'pending@vendors.dev', status: 'SUBMITTED', entity: 'INDIVIDUAL', legal: 'Isha Kapoor', pan: 'GHIPK3344P', city: 'Pune', state: 'Maharashtra', pin: '411001' },
+];
+
+/** Puts each demo vendor in the verification state their story needs. Goes straight to the database: the people who would normally review it are not here. */
+async function seedKyc() {
+  const admin = await prisma.user.findUnique({ where: { email: 'superadmin@eventkarwalo.dev' }, select: { id: true } });
+  let done = 0;
+  for (const k of KYC) {
+    const vendor = await prisma.vendorProfile.findFirst({ where: { owner: { email: k.email } }, select: { id: true, owner: { select: { name: true, email: true } } } });
+    if (!vendor) continue;
+    const decided = k.status === 'APPROVED' || k.status === 'CHANGES_REQUESTED';
+    const data = {
+      status: k.status, entityType: k.entity, legalName: k.legal, panEnc: encryptText('kyc', k.pan), panHint: `${k.pan.slice(0, 2)}XXXXXX${k.pan.slice(-2)}`,
+      addressLine: '12, Main Road', city: k.city, state: k.state, pinCode: k.pin, contactName: vendor.owner.name, contactPhone: '9876543210', contactEmail: vendor.owner.email,
+      submittedAt: pastDays(6), reviewedAt: decided ? pastDays(5) : null, reviewedById: decided ? admin?.id ?? null : null, reviewNote: k.note ?? null,
+    };
+    const row = await prisma.vendorKyc.upsert({ where: { vendorId: vendor.id }, update: data, create: { vendorId: vendor.id, ...data } });
+    await prisma.vendorKycDocument.deleteMany({ where: { kycId: row.id } });
+    for (const kind of DOCS[k.entity]) {
+      await prisma.vendorKycDocument.create({ data: { kycId: row.id, kind, fileName: `${kind.toLowerCase()}.png`, mimeType: 'image/png', sizeBytes: SAMPLE_PNG.length, data: new Uint8Array(encryptBytes('kyc-doc', SAMPLE_PNG)) } });
+    }
+    done++;
+  }
+  console.log(`Verification set for ${done} demo vendors (7 approved, 1 waiting for review, 1 sent back).`);
 }
 
 // ------------------------------------------------------------------ helpers for the story
@@ -74,6 +120,7 @@ const say = (who: Key, conversationId: string, body: string) => as(who, 'POST', 
 const offer = async (vendor: Key, conversationId: string, title: string, amount: number, days: number, description?: string) =>
   (await as(vendor, 'POST', '/bookings/offers', { conversationId, title, description: description ?? null, amount, eventDate: inDays(days) })).booking.id as string;
 const accept = (customer: Key, id: string) => as(customer, 'POST', `/bookings/${id}/respond`, { accept: true });
+/** Pays the next payment that is due: the advance first, then the balance. */
 const pay = (customer: Key, id: string) => as(customer, 'POST', `/bookings/${id}/pay`);
 
 /** A job that already happened: offered, accepted, paid, the event date moved into the past, completed, then reviewed. */
@@ -82,6 +129,7 @@ async function finishedJob(c: Key, v: keyof typeof VENDORS, vendorSlug: keyof ty
   await say(v, cv, 'Yes, we are free. Sending you an offer now.');
   const id = await offer(v, cv, title, amount, 6);
   await accept(c, id); await pay(c, id);
+  while ((await as(c, 'GET', `/bookings/${id}`)).booking.nextPayment) await pay(c, id);
   await prisma.booking.update({ where: { id }, data: { eventDate: pastDays(4) } });
   await as(c, 'POST', `/bookings/${id}/complete`);
   const { review } = await as(c, 'POST', '/reviews', { bookingId: id, rating, comment });
@@ -110,7 +158,8 @@ async function main() {
   for (const c of CUSTOMERS) tokens.set(c.key, await login(c.email));
   for (const [k, email] of Object.entries(VENDORS)) tokens.set(k, await login(email));
 
-  // ---------------------------------------------------------------- vendors: money details and days off
+  // ---------------------------------------------------------------- vendors: verification, money details and days off
+  await seedKyc();
   await as('lens', 'PUT', '/vendors/me/payout-account', { method: 'UPI', holderName: 'Rhea Kulkarni', upiId: 'lensandlight@okicici' });
   await as('groove', 'PUT', '/vendors/me/payout-account', { method: 'BANK', holderName: 'Aditya Rao', accountNumber: '123456789012', ifsc: 'HDFC0001234', bankName: 'HDFC Bank' });
   await as('banyan', 'PUT', '/vendors/me/payout-account', { method: 'UPI', holderName: 'Suresh Patil', upiId: 'banyan.courtyard@oksbi' });
@@ -137,20 +186,39 @@ async function main() {
   const dj = (await as('asha', 'GET', '/vendors/categories')).categories as { id: string; slug: string }[];
   const cat = (slug: string) => dj.find((c) => c.slug === slug)!.id;
   const r1 = (await as('asha', 'POST', '/requirements', { categoryId: cat('dj'), title: 'DJ for sangeet night', details: 'Evening sangeet for about 250 guests at a garden venue in Baner. We need a DJ with an MC, and good sound for an open-air space.', eventDate: inDays(24), pinCode: '411045', city: 'Pune', guestCount: 250, budgetMin: 20000, budgetMax: 45000, biddingEndsAt: inDays(5) })).id as string;
-  await as('groove', 'PUT', `/requirements/${r1}/bid`, { amount: 32000, note: 'Five hours, DJ and MC, line-array sound and dance-floor lights.' });
+  const grooveQuote = {
+    items: [
+      { name: 'DJ and MC, five hours', quantity: 1, unit: 'FIXED', unitPrice: 20000 },
+      { name: 'Line-array sound for open air', quantity: 1, unit: 'FIXED', unitPrice: 8000 },
+      { name: 'Dance-floor lights', quantity: 1, unit: 'FIXED', unitPrice: 4000 },
+    ],
+    inclusions: ['Setup and sound check', 'Your song list played in order', 'Backup equipment on site'],
+    exclusions: ['Venue power supply', 'Travel outside Pune'],
+    terms: 'Overtime is 3,000 per extra hour. Date is held once the advance is paid.',
+    schedule: [{ label: 'Advance', percent: 20, daysBeforeEvent: null }, { label: 'Second payment', percent: 30, daysBeforeEvent: 14 }, { label: 'Balance', percent: 50, daysBeforeEvent: 5 }],
+    validUntil: inDays(4),
+  };
+  await as('groove', 'PUT', `/requirements/${r1}/bid`, { ...grooveQuote, discount: 0 });
   await as('nightowl', 'PUT', `/requirements/${r1}/bid`, { amount: 24000, note: 'DJ and speakers for four hours. Lights can be added for a little extra.' });
-  await as('groove', 'PUT', `/requirements/${r1}/bid`, { amount: 29000, note: 'Lowered: five hours with MC and lights included, for your date.' });
+  await as('groove', 'PUT', `/requirements/${r1}/bid`, { ...grooveQuote, discount: 3000, terms: grooveQuote.terms + ' Lowered by 3,000 for your date.' });
 
   // 2. A request with one quote so far
   const r2 = (await as('asha', 'POST', '/requirements', { categoryId: cat('photography'), title: 'Photographer for college annual fest', details: 'Two-day annual fest with about 1,500 students. We need candid coverage and an edited gallery within two weeks.', eventDate: inDays(40), pinCode: '411001', city: 'Pune', guestCount: 1500, budgetMin: 20000, budgetMax: 60000, biddingEndsAt: inDays(9) })).id as string;
-  await as('lens', 'PUT', `/requirements/${r2}/bid`, { amount: 38000, note: 'Two photographers across both days, 400 edited photos and an online gallery.' });
+  await as('lens', 'PUT', `/requirements/${r2}/bid`, {
+    items: [{ name: 'Photographer, full day', quantity: 4, unit: 'PER_DAY', unitPrice: 8000 }, { name: 'Edited photos with online gallery', quantity: 400, unit: 'EACH', unitPrice: 15 }],
+    discount: 0, inclusions: ['Two photographers across both days', 'Gallery within two weeks'], exclusions: ['Printed albums'], validUntil: inDays(7),
+  });
 
   // 3. A request that was awarded, paid, and is coming up
   const r3 = (await as('asha', 'POST', '/requirements', { categoryId: cat('catering'), title: 'Caterer for housewarming, 150 guests', details: 'Vegetarian lunch buffet with two starters and a dessert.', eventDate: inDays(12), pinCode: '411014', city: 'Pune', guestCount: 150, budgetMin: 40000, budgetMax: 80000, biddingEndsAt: inDays(3) })).id as string;
-  const spiceBid = (await as('spice', 'PUT', `/requirements/${r3}/bid`, { amount: 52000, note: 'Standard buffet at a fixed price for 150, with service staff and crockery.' })).bid.id as string;
+  const spiceBid = (await as('spice', 'PUT', `/requirements/${r3}/bid`, {
+    items: [{ name: 'Vegetarian buffet', quantity: 150, unit: 'PER_PLATE', unitPrice: 320 }, { name: 'Service staff and crockery', quantity: 1, unit: 'FIXED', unitPrice: 4000 }],
+    inclusions: ['Two starters and a dessert', 'Eight service staff'], exclusions: ['Tables and tents'],
+    schedule: [{ label: 'Advance', percent: 25, daysBeforeEvent: null }, { label: 'Second payment', percent: 50, daysBeforeEvent: 7 }, { label: 'Balance', percent: 25, daysBeforeEvent: 2 }],
+  })).bid.id as string;
   const won = await as('asha', 'POST', `/requirements/${r3}/accept`, { bidId: spiceBid });
   await say('spice', won.conversationId, 'Thank you for choosing us! Could you tell us if there is a lift or only stairs at the venue?');
-  await pay('asha', won.bookingId);
+  await pay('asha', won.bookingId); // the advance: the booking is confirmed and two payments are still ahead
 
   // 4. A request in an area with no matching vendor yet
   await as('asha', 'POST', '/requirements', { categoryId: cat('decor'), title: 'Stage decor for annual day', details: 'Simple floral stage backdrop and entrance arch for a school annual day.', eventDate: inDays(30), pinCode: '411001', city: 'Pune', guestCount: 400, budgetMin: 15000, budgetMax: 40000, biddingEndsAt: inDays(10) });
@@ -193,14 +261,15 @@ async function main() {
 Demo marketplace activity added. Marketplace and payments are switched on.
 
   Customers (password ${PASSWORD})
-    asha@customers.dev   quotes to compare, an unpaid booking, an offer to answer, a finished job, unread chats
+    asha@customers.dev   itemised quotes to compare (one revised), an unpaid booking, a part-paid booking, an offer to answer, a finished job, unread chats
     rohit@customers.dev  a booking in dispute, open requests with no bids yet
     neha@customers.dev   brand new, nothing posted yet
   Vendors
     lens@vendors.dev     busiest: reviews, payouts, a lead with a bid and one without
     groove@vendors.dev   competing bid on Asha's DJ request, a pending offer, reviews
-    spice@vendors.dev    an upcoming paid job and no payout details yet (shows the reminder)
-    pending@vendors.dev  waiting for approval (sign in as superadmin@eventkarwalo.dev to approve)
+    spice@vendors.dev    an upcoming job with its advance paid and two payments to come, no payout details yet
+    beats@vendors.dev    verification sent back with a note (cannot send quotations until fixed)
+    pending@vendors.dev  waiting for approval, and a verification waiting for review (sign in as the admin)
   Admin
     superadmin@eventkarwalo.dev  has a dispute, an open report, a vendor to approve and payouts to send
 `);

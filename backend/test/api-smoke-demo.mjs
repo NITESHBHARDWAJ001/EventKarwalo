@@ -43,12 +43,14 @@ const detail = (await call('GET', `/requirements/${title('sangeet').id}`, asha))
 ok(detail.matchedVendors === 2 && detail.bids.length === 2 && detail.bids.every((b) => b.vendor.ratingCount >= 1), 'quotes show the vendors reviews', JSON.stringify(detail.bids.map((b) => b.vendor)));
 const groove0 = detail.bids.find((b) => b.vendor.slug === 'groove-theory-djs');
 ok(groove0.amount === 29000 && groove0.revisions === 1, 'one bid was revised downward');
+ok(groove0.details.items.length === 3 && groove0.details.schedule.length === 3 && groove0.details.discount === 3000, 'and it is an itemised quotation with its own payment schedule', JSON.stringify(groove0.details));
 
 const bk = (await call('GET', '/bookings?as=customer', asha)).json.bookings;
 const st = (s) => bk.filter((b) => b.status === s);
 ok(st('AWAITING_PAYMENT').length === 1 && st('AWAITING_PAYMENT')[0].title === 'Office party DJ', 'one booking waits for her payment');
 ok(st('OFFERED').length === 1 && st('OFFERED')[0].vendor.slug === 'groove-theory-djs', 'one offer waits for her answer');
-ok(st('PAID').length === 1 && st('PAID')[0].title.includes('housewarming'), 'one paid booking is upcoming');
+const conf = st('CONFIRMED')[0];
+ok(st('CONFIRMED').length === 1 && conf.title.includes('housewarming') && conf.paid === 13000 && conf.nextPayment?.amount === 26000, 'one booking has its advance paid, with two payments still ahead', JSON.stringify(conf));
 ok(st('COMPLETED').length === 1 && st('COMPLETED')[0].review?.rating === 5, 'one finished job, already reviewed');
 const unread = (await call('GET', '/conversations?as=customer', asha)).json.conversations;
 ok(unread.length === 5 && unread.filter((c) => c.unread).length >= 3, 'five chats, most of them unread (opening a chat marks it read)', `${unread.length}/${unread.filter((c) => c.unread).length}`);
@@ -71,6 +73,14 @@ const se = (await call('GET', '/vendors/me/earnings', spice)).json;
 ok(se.payoutAccount == null && se.totals.held > 0, 'Spice has a job held and no payout details (shows the reminder)', JSON.stringify(se.totals));
 const cal = (await call('GET', '/vendors/me/availability', lens)).json;
 ok(cal.blocked.length >= 2, 'Lens has days blocked');
+
+// ---------------------------------------------------------------- verification
+ok((await call('GET', '/vendors/me/kyc', lens)).json.status === 'APPROVED' && (await call('GET', '/vendors/me/kyc', groove)).json.status === 'APPROVED', 'the busy vendors are verified');
+const beatsToken = await login('beats@vendors.dev');
+const beatsKyc = (await call('GET', '/vendors/me/kyc', beatsToken)).json;
+ok(beatsKyc.status === 'CHANGES_REQUESTED' && /address proof/.test(beatsKyc.kyc.reviewNote), 'Beats was sent back with a note', JSON.stringify(beatsKyc.kyc));
+const queue = (await call('GET', '/platform/marketplace/kyc?status=SUBMITTED', sa)).json.items;
+ok(queue.some((i) => i.slug === 'fresh-start-anchors'), 'admin: one verification waits for review', JSON.stringify(queue));
 
 // ---------------------------------------------------------------- admin
 const mk = (await call('GET', '/platform/marketplace', sa)).json;

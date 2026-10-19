@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, CalendarOff, ExternalLink, Eye, Images, Inbox, LayoutDashboard, MapPin, MessageSquare, Package, Star, UserRound, Wallet } from 'lucide-react';
+import { CalendarCheck, CalendarOff, ExternalLink, Eye, Images, Inbox, LayoutDashboard, MapPin, MessageSquare, Package, ShieldCheck, Star, UserRound, Wallet } from 'lucide-react';
 import { BrandMark } from '@/components/Brand';
 import { AppTopBar } from '@/components/AppTopBar';
 import { SidebarFooter, SidebarHeader, SidebarLink, SidebarNav, SidebarShell } from '@/components/Sidebar';
@@ -20,6 +20,7 @@ export const VENDOR_NAV: NavItem[] = [
   { id: 'earnings', label: 'Earnings', to: '/vendor/earnings', icon: Wallet },
   { id: 'availability', label: 'Availability', short: 'Calendar', to: '/vendor/availability', icon: CalendarOff },
   { id: 'reviews', label: 'Reviews', to: '/vendor/reviews', icon: Star },
+  { id: 'verification', label: 'Verification', short: 'Verify', to: '/vendor/verification', icon: ShieldCheck },
   { id: 'profile', label: 'Profile', to: '/vendor/profile', icon: UserRound },
   { id: 'photos', label: 'Photos', to: '/vendor/photos', icon: Images },
   { id: 'packages', label: 'Packages', to: '/vendor/packages', icon: Package },

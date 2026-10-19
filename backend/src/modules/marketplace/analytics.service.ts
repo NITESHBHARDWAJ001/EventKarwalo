@@ -38,7 +38,7 @@ export async function marketplaceAnalytics(days: number) {
     prisma.serviceRequirement.count({ where: { createdAt: { gte: since }, status: 'AWARDED' } }),
     prisma.serviceRequirement.count({ where: { createdAt: { gte: since }, biddingEndsAt: { lt: now }, bids: { none: {} } } }),
     prisma.bid.count({ where: { createdAt: { gte: since } } }),
-    prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS n FROM "Booking" b JOIN "ServiceRequirement" r ON r.id = b."requirementId" WHERE r."createdAt" >= ${since} AND b.status IN ('PAID','COMPLETED','DISPUTED')`),
+    prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS n FROM "Booking" b JOIN "ServiceRequirement" r ON r.id = b."requirementId" WHERE r."createdAt" >= ${since} AND b.status IN ('CONFIRMED','PAID','COMPLETED','DISPUTED')`),
     prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS n FROM "Booking" b JOIN "ServiceRequirement" r ON r.id = b."requirementId" WHERE r."createdAt" >= ${since} AND b.status = 'COMPLETED'`),
     prisma.booking.groupBy({ by: ['status'], where: { createdAt: { gte: since } }, _count: true }),
     prisma.booking.aggregate({ where: { createdAt: { gte: since }, status: { not: 'CANCELLED' } }, _avg: { amount: true }, _count: true }),

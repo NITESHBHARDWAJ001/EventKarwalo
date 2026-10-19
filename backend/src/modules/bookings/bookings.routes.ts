@@ -27,7 +27,10 @@ bookingsRouter.get('/:id', handler(async (req, res) => { res.setHeader('Cache-Co
 bookingsRouter.post('/offers', writeLimiter, handler(async (req, res) => { res.status(201).json(await svc.createOffer(req.user!.id, s.offerSchema.parse(req.body))); }));
 bookingsRouter.post('/:id/respond', writeLimiter, handler(async (req, res) => { res.json(await svc.respond(req.user!.id, id(req), s.respondSchema.parse(req.body).accept)); }));
 bookingsRouter.post('/:id/withdraw', writeLimiter, handler(async (req, res) => { res.json(await svc.withdrawOffer(req.user!.id, id(req))); }));
-bookingsRouter.post('/:id/pay', writeLimiter, handler(async (req, res) => { res.json(await svc.pay(req.user!.id, id(req))); }));
+bookingsRouter.post('/:id/pay', writeLimiter, handler(async (req, res) => { res.json(await svc.pay(req.user!.id, id(req), z.object({ installmentId: z.string().max(40).optional() }).parse(req.body ?? {}).installmentId)); }));
+bookingsRouter.post('/:id/pay/verify', writeLimiter, handler(async (req, res) => {
+  res.json(await svc.verifyCheckout(req.user!.id, id(req), z.object({ orderId: z.string().max(80), paymentId: z.string().max(80), signature: z.string().max(200) }).parse(req.body)));
+}));
 bookingsRouter.post('/:id/complete', writeLimiter, handler(async (req, res) => { res.json(await svc.complete(req.user!.id, id(req))); }));
 bookingsRouter.post('/:id/cancel', writeLimiter, handler(async (req, res) => { res.json(await svc.cancel(req.user!.id, id(req), s.optionalReasonSchema.parse(req.body ?? {}).reason)); }));
 bookingsRouter.post('/:id/dispute', writeLimiter, handler(async (req, res) => { res.json(await svc.dispute(req.user!.id, id(req), s.reasonSchema.parse(req.body).reason)); }));

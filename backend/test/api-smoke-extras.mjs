@@ -2,6 +2,7 @@
 // package requests, booking detail/receipt. Needs the backend on :4000 and the demo seed:  node test/api-smoke-extras.mjs
 // Creates its own users and removes them; restores the marketplace and payments settings.
 import { createRequire } from 'node:module';
+import { useRules } from './_rules.mjs';
 const require = createRequire(new URL('../package.json', import.meta.url));
 const { PrismaClient } = require('@prisma/client');
 require('dotenv').config({ path: new URL('../.env', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
@@ -20,6 +21,7 @@ const stamp = Date.now();
 const names = ['cust', 'vend', 'other', 'rival'];
 const emails = names.map((n) => `extras-${n}-${stamp}@test.dev`);
 const sa = (await call('POST', '/auth/login', null, { email: 'superadmin@eventkarwalo.dev', password: 'EventKarwalo@123' })).json.accessToken;
+const restoreRules = await useRules(sa);
 const flagBefore = (await call('GET', '/platform/marketplace', sa)).json.enabled;
 const settingsBefore = (await call('GET', '/platform/marketplace/settings', sa)).json;
 const inDays = (d, h = 0) => new Date(Date.now() + d * 86_400_000 + h * 3_600_000).toISOString();
@@ -72,7 +74,7 @@ try {
   ok(r.status === 200 && /9012/.test((await call('GET', '/vendors/me/payout-account', tok.vend)).text), 'switch to bank details (IFSC upper-cased), hint shows last 4 digits');
 
   // ---------------------------------------------------------------- availability
-  const free = inDays(30), freeDay = istDate(free), blockedDay = istDate(inDays(32));
+  const free = inDays(30), freeDay = istDate(free), blockedDay = istDate(inDays(75));
   r = await call('GET', '/vendors/me/availability', tok.vend);
   ok(r.status === 200 && Array.isArray(r.json.blocked) && Array.isArray(r.json.jobs), 'calendar loads', r.text.slice(0, 160));
   ok((await call('PUT', '/vendors/me/availability', tok.vend, { add: [{ date: '2020-01-01' }] })).status === 400, 'cannot block a past day');
@@ -91,13 +93,13 @@ try {
   ok((await call('GET', '/public/vendors/nobody-here/availability?month=2026-12')).status === 404, 'public calendar: unknown vendor is 404');
 
   // ---------------------------------------------------------------- requests: coverage, matching, edit
-  const ev = inDays(32), evAfter = inDays(33);
+  const ev = inDays(75), evAfter = inDays(76);
   r = await call('GET', `/requirements/coverage?categoryId=${dj.id}&pin=411045`, tok.cust);
   ok(r.status === 200 && r.json.vendors >= 2, 'coverage counts vendors in the area', r.text.slice(0, 160));
   r = await call('GET', `/requirements/coverage?categoryId=${dj.id}&pin=411045&date=${encodeURIComponent(ev)}`, tok.cust);
   const onBlocked = r.json.availableOnDate;
   ok(r.status === 200 && onBlocked >= 1 && r.json.vendors >= onBlocked + 1, 'coverage on the blocked day: busy vendor counted in the area, not as available', r.text.slice(0, 160));
-  const allFree = (await call('GET', `/requirements/coverage?categoryId=${dj.id}&pin=411045&date=${encodeURIComponent(inDays(40))}`, tok.cust)).json.availableOnDate;
+  const allFree = (await call('GET', `/requirements/coverage?categoryId=${dj.id}&pin=411045&date=${encodeURIComponent(inDays(82))}`, tok.cust)).json.availableOnDate;
   ok(allFree === onBlocked + 1, 'coverage drops by one when a vendor is unavailable that day', `${allFree} vs ${onBlocked}`);
   ok((await call('GET', '/requirements/coverage?categoryId=x&pin=12', tok.cust)).status === 400, 'coverage rejects a bad pin');
 
@@ -237,6 +239,7 @@ try {
   ok((await call('GET', '/vendors/me/earnings', tok.vend)).status === 404, 'marketplace off: earnings are 404');
   ok((await call('POST', '/reports', tok.cust, { targetType: 'VENDOR', target: rival.slug, reason: 'SPAM' })).status === 404, 'marketplace off: reports are 404');
 } finally {
+  await restoreRules();
   await call('PUT', '/platform/marketplace', sa, { enabled: flagBefore });
   await call('PUT', '/platform/marketplace/settings', sa, { paymentsEnabled: settingsBefore.paymentsEnabled }).catch(() => {});
   const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });

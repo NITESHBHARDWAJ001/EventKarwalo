@@ -119,6 +119,7 @@ const routes: RouteObject[] = [
           { path: 'bookings', ...page(() => import('@/features/bookings/BookingPages'), 'VendorBookingsPage') },
           { path: 'bookings/:id', ...page(() => import('@/features/bookings/BookingDetailPage'), 'BookingDetailPage') },
           { path: 'earnings', ...page(() => import('@/features/vendors/dashboard/VendorMoneyPages'), 'VendorEarningsPage') },
+          { path: 'verification', ...page(() => import('@/features/vendors/dashboard/VendorKycPage'), 'VendorKycPage') },
           { path: 'availability', ...page(() => import('@/features/vendors/dashboard/VendorAvailabilityPage'), 'VendorAvailabilityPage') },
           { path: 'preview', ...page(() => import('@/features/vendors/dashboard/VendorPreviewPage'), 'VendorPreviewPage') },
           { path: 'reviews', ...page(() => import('@/features/reviews/ReviewViews'), 'VendorReviewsPage') },

@@ -851,6 +851,7 @@ model VendorProfile {
   reviews       Review[]
   unavailable   VendorUnavailableDate[]
   payoutAccount VendorPayoutAccount?
+  kyc           VendorKyc?
   savedBy       SavedVendor[]
   /// Average of the visible reviews (null until there is one) and how many there are. Kept up to date when reviews change.
   ratingAvg     Float?
@@ -1024,6 +1025,8 @@ model Bid {
   vendorId      String
   amount        Int
   note          String?
+  /// The structured quotation: line items, inclusions, exclusions, terms, validity and the proposed payment schedule.
+  details       Json?
   status        BidStatus @default(ACTIVE)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -1042,6 +1045,7 @@ model BidRevision {
   bidId     String
   amount    Int
   note      String?
+  details   Json?
   createdAt DateTime @default(now())
 
   bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
@@ -1067,9 +1071,11 @@ model MarketplaceStrike {
 enum BookingStatus {
   /// A vendor's offer waiting for the customer.
   OFFERED
-  /// Agreed; waiting for the customer to pay on the platform.
+  /// Agreed; waiting for the customer to pay the first instalment on the platform.
   AWAITING_PAYMENT
-  /// Paid; the platform holds the money until the work is done.
+  /// The advance is paid and the booking is secured; later instalments are still to come.
+  CONFIRMED
+  /// Everything is paid; the platform holds the money until the work is done.
   PAID
   COMPLETED
   CANCELLED
@@ -1078,9 +1084,42 @@ enum BookingStatus {
 }
 
 enum PaymentStatus {
+  /// A checkout order exists but the customer has not paid yet.
+  PENDING
   SUCCEEDED
   REFUNDED
+  PARTIALLY_REFUNDED
   FAILED
+}
+
+enum InstallmentStatus {
+  PENDING
+  PAID
+  CANCELLED
+  REFUNDED
+}
+
+enum KycStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+}
+
+enum KycEntity {
+  INDIVIDUAL
+  PROPRIETORSHIP
+  PARTNERSHIP
+  COMPANY
+}
+
+enum KycDocKind {
+  PAN_CARD
+  ADDRESS_PROOF
+  BUSINESS_PROOF
+  GST_CERTIFICATE
+  BANK_PROOF
 }
 
 enum PayoutStatus {
@@ -1114,12 +1153,15 @@ model Booking {
   disputeReason    String?
   disputedBy       String?
   completedAt      DateTime?
+  /// What was quoted: line items, inclusions, exclusions and terms, copied from the accepted bid or offer.
+  details          Json?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
-  customer User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  vendor   VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  payments Payment[]
+  customer     User                 @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vendor       VendorProfile        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  installments BookingInstallment[]
+  payments     Payment[]
   payout   Payout?
   review   Review?
 
@@ -1129,18 +1171,94 @@ model Booking {
 }
 
 model Payment {
-  id          String        @id @default(cuid())
-  bookingId   String
-  amount      Int
+  id             String        @id @default(cuid())
+  bookingId      String
+  installmentId  String?
+  amount         Int
   /// "test" until a real gateway is connected.
-  provider    String
-  providerRef String
-  status      PaymentStatus
-  createdAt   DateTime      @default(now())
+  provider       String
+  providerRef    String
+  /// The gateway's order id, when the customer pays through a hosted checkout.
+  gatewayOrderId String?
+  /// How much of this payment has been given back (a refund can be partial).
+  refundedAmount Int           @default(0)
+  status         PaymentStatus
+  createdAt      DateTime      @default(now())
 
-  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  booking     Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  installment BookingInstallment? @relation(fields: [installmentId], references: [id], onDelete: SetNull)
 
+  @@index([gatewayOrderId])
   @@index([bookingId])
+}
+
+/// One payment phase of a booking (advance, balance, a milestone). The amounts add up to the booking's price.
+model BookingInstallment {
+  id              String            @id @default(cuid())
+  bookingId       String
+  seq             Int
+  label           String
+  percent         Int
+  amount          Int
+  /// How many days before the event this is due; null for the first one, which is due when the price is agreed.
+  daysBeforeEvent Int?
+  dueAt           DateTime?
+  status          InstallmentStatus @default(PENDING)
+  paidAt          DateTime?
+  reminderSentAt  DateTime?
+  createdAt       DateTime          @default(now())
+
+  booking  Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@unique([bookingId, seq])
+  @@index([status, dueAt])
+}
+
+/// A vendor's identity check. Sensitive numbers are encrypted; documents are encrypted in the database and only ever served to the vendor and to platform admins.
+model VendorKyc {
+  id           String     @id @default(cuid())
+  vendorId     String     @unique
+  status       KycStatus  @default(DRAFT)
+  entityType   KycEntity?
+  legalName    String?
+  panEnc       String?
+  panHint      String?
+  gstin        String?
+  addressLine  String?
+  city         String?
+  state        String?
+  pinCode      String?
+  contactName  String?
+  contactPhone String?
+  contactEmail String?
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewNote   String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  vendor    VendorProfile       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  documents VendorKycDocument[]
+
+  @@index([status])
+}
+
+model VendorKycDocument {
+  id        String     @id @default(cuid())
+  kycId     String
+  kind      KycDocKind
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  /// Encrypted file contents (AES-256-GCM).
+  data      Bytes
+  createdAt DateTime   @default(now())
+
+  kyc VendorKyc @relation(fields: [kycId], references: [id], onDelete: Cascade)
+
+  @@index([kycId])
 }
 
 /// What the platform owes a vendor once a booking is completed (amount minus commission). The admin records when it is paid out.

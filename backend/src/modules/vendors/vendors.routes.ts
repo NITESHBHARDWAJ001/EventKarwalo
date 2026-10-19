@@ -17,6 +17,7 @@ import * as reviewSvc from '../reviews/reviews.service';
 import { notify } from '../notifications/notifications.service';
 import { marketplaceAnalytics, analyticsToCsv } from '../marketplace/analytics.service';
 import { adminExtrasRouter } from '../marketplace/admin-extras.routes';
+import { getRules, rulesShape, saveRules } from '../marketplace/marketplace-rules';
 import * as svc from './vendors.service';
 import * as pub from './public-vendors.service';
 import * as s from './vendor.schemas';
@@ -147,12 +148,18 @@ marketplaceAdminRouter.patch('/categories/:categoryId', manage, handler(async (r
 
 // ------------------------------------------------------------------ money (platform admin)
 
-marketplaceAdminRouter.get('/settings', manage, handler(async (_req, res) => {
-  res.json({ commissionBps: await getDefaultCommissionBps(), maxCommissionBps: MAX_COMMISSION_BPS, payments: await paymentStatus() });
-}));
+const settingsView = async () => ({ commissionBps: await getDefaultCommissionBps(), maxCommissionBps: MAX_COMMISSION_BPS, payments: await paymentStatus(), rules: await getRules() });
+
+marketplaceAdminRouter.get('/settings', manage, handler(async (_req, res) => { res.json(await settingsView()); }));
 
 marketplaceAdminRouter.put('/settings', manage, handler(async (req, res) => {
-  const input = z.object({ commissionBps: z.number().int().min(0).max(MAX_COMMISSION_BPS).optional(), paymentsEnabled: z.boolean().optional() }).parse(req.body);
+  const input = z.object({ commissionBps: z.number().int().min(0).max(MAX_COMMISSION_BPS).optional(), paymentsEnabled: z.boolean().optional(), rules: z.record(z.string(), z.unknown()).optional() }).parse(req.body);
+  if (input.rules) {
+    // Quotation visibility, payment phases, refund tiers and the KYC switch. Validated as a whole, so a half-valid change is never saved.
+    const before = await getRules();
+    const next = await saveRules(rulesShape.partial().parse(input.rules) as Partial<typeof before>);
+    await audit({ actorId: req.user!.id, action: 'marketplace.rules_changed', entity: 'PlatformSetting', entityId: 'marketplace_rules', metadata: JSON.parse(JSON.stringify({ before, after: next })) });
+  }
   if (input.commissionBps !== undefined) {
     await setDefaultCommissionBps(input.commissionBps);
     await audit({ actorId: req.user!.id, action: 'marketplace.commission_set', entity: 'PlatformSetting', entityId: 'commission_bps', metadata: { bps: input.commissionBps } });
@@ -163,7 +170,7 @@ marketplaceAdminRouter.put('/settings', manage, handler(async (req, res) => {
     else await prisma.featureFlag.create({ data: { key: 'payments_enabled', level: 'PLATFORM', ownerId: null, enabled: input.paymentsEnabled } });
     await audit({ actorId: req.user!.id, action: 'marketplace.payments_toggled', entity: 'FeatureFlag', entityId: 'payments_enabled', metadata: { enabled: input.paymentsEnabled } });
   }
-  res.json({ commissionBps: await getDefaultCommissionBps(), maxCommissionBps: MAX_COMMISSION_BPS, payments: await paymentStatus() });
+  res.json(await settingsView());
 }));
 
 marketplaceAdminRouter.patch('/vendors/:vendorId/commission', manage, handler(async (req, res) => {
@@ -177,7 +184,7 @@ marketplaceAdminRouter.patch('/vendors/:vendorId/commission', manage, handler(as
 
 marketplaceAdminRouter.get('/finance', manage, handler(async (_req, res) => { res.json(await bookings.adminFinance()); }));
 marketplaceAdminRouter.get('/bookings', manage, handler(async (req, res) => {
-  const status = z.enum(['OFFERED', 'AWAITING_PAYMENT', 'PAID', 'COMPLETED', 'CANCELLED', 'DISPUTED']).optional().parse(req.query.status);
+  const status = z.enum(['OFFERED', 'AWAITING_PAYMENT', 'CONFIRMED', 'PAID', 'COMPLETED', 'CANCELLED', 'DISPUTED']).optional().parse(req.query.status);
   res.json(await bookings.adminList(status));
 }));
 marketplaceAdminRouter.post('/bookings/:id/resolve', manage, handler(async (req, res) => {

@@ -174,7 +174,12 @@ export const saveCategory = (i: { id?: string; name?: string; isActive?: boolean
 export interface Finance {
   heldInEscrow: number; disputedAmount: number; completedVolume: number; commissionEarned: number; payoutsPending: number; payoutsPaid: number; counts: Record<string, number>;
 }
-export interface AdminSettings { commissionBps: number; maxCommissionBps: number; payments: { open: boolean; test: boolean; flagOn: boolean; providerConfigured: boolean } }
+export type BidVisibility = 'off' | 'anonymous' | 'full';
+export interface MarketplaceRules {
+  bidVisibility: BidVisibility; minAdvancePercent: number; defaultAdvancePercent: number; maxInstallments: number; balanceDaysBeforeEvent: number;
+  refundTiers: { minDaysBefore: number; percent: number }[]; kycRequired: boolean;
+}
+export interface AdminSettings { commissionBps: number; maxCommissionBps: number; payments: { open: boolean; test: boolean; flagOn: boolean; providerConfigured: boolean; provider?: string }; rules: MarketplaceRules }
 export interface AdminBooking {
   id: string; title: string; amount: number; commissionAmount: number; vendorAmount: number; status: string; eventDate: string; vendor: string; customer: string; disputeReason: string | null; disputedBy: string | null;
 }
@@ -184,7 +189,7 @@ export const useAdminSettings = () => useQuery({ queryKey: ['marketplace-admin',
 export const useFinance = () => useQuery({ queryKey: ['marketplace-admin', 'finance'], queryFn: () => api<Finance>('/platform/marketplace/finance'), refetchInterval: 30_000 });
 export const useAdminBookings = (status: string) => useQuery({ queryKey: ['marketplace-admin', 'bookings', status], queryFn: () => api<{ bookings: AdminBooking[] }>(`/platform/marketplace/bookings?status=${status}`).then((r) => r.bookings) });
 export const useAdminPayouts = (status: 'PENDING' | 'PAID') => useQuery({ queryKey: ['marketplace-admin', 'payouts', status], queryFn: () => api<{ payouts: AdminPayout[] }>(`/platform/marketplace/payouts?status=${status}`).then((r) => r.payouts) });
-export const saveSettings = (i: { commissionBps?: number; paymentsEnabled?: boolean }) => api<AdminSettings>('/platform/marketplace/settings', { method: 'PUT', body: i });
+export const saveSettings = (i: { commissionBps?: number; paymentsEnabled?: boolean; rules?: Partial<MarketplaceRules> }) => api<AdminSettings>('/platform/marketplace/settings', { method: 'PUT', body: i });
 export const resolveBooking = (i: { id: string; action: 'RELEASE' | 'REFUND'; note?: string }) => api(`/platform/marketplace/bookings/${i.id}/resolve`, { method: 'POST', body: { action: i.action, note: i.note || null } });
 export const setVendorCommission = (i: { id: string; commissionBps: number | null }) => api(`/platform/marketplace/vendors/${i.id}/commission`, { method: 'PATCH', body: { commissionBps: i.commissionBps } });
 export const markPayoutPaid = (i: { id: string; reference: string }) => api(`/platform/marketplace/payouts/${i.id}/paid`, { method: 'POST', body: { reference: i.reference } });

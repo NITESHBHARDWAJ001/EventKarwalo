@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CONTACT_MESSAGE, findContactDetails } from '../vendors/contact-guard';
 import { pinCode } from '../vendors/vendor.schemas';
+import { quotationInputSchema } from './quotation';
 
 const DAY = 86_400_000;
 /** Bidding can run for at most this long, and must end before the event. */
@@ -53,9 +54,20 @@ export const updateRequirementSchema = z.object({
 
 export const coverageSchema = z.object({ categoryId: z.string().max(40), pin: z.string().regex(/^\d{6}$/), date: z.coerce.date().optional() });
 
+/**
+ * A bid is either a plain price (`amount`) or a full quotation (`items` and the rest). With items, the price is worked out from them
+ * and whatever `amount` says is ignored.
+ */
 export const bidSchema = z.object({
-  amount: z.number().int().min(1, 'Enter your price').max(100_000_000),
+  amount: z.number().int().min(1, 'Enter your price').max(100_000_000).optional(),
   note: text(1000).nullable().optional(),
-});
+  items: quotationInputSchema.shape.items.optional(),
+  discount: quotationInputSchema.shape.discount.optional(),
+  inclusions: quotationInputSchema.shape.inclusions.optional(),
+  exclusions: quotationInputSchema.shape.exclusions.optional(),
+  terms: quotationInputSchema.shape.terms.optional(),
+  validUntil: quotationInputSchema.shape.validUntil.optional(),
+  schedule: quotationInputSchema.shape.schedule.optional(),
+}).refine((v) => v.amount != null || (v.items && v.items.length > 0), { message: 'Enter your price', path: ['amount'] });
 
 export const acceptSchema = z.object({ bidId: z.string().max(40) });

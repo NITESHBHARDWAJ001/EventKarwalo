@@ -30,7 +30,8 @@ interface RequestOptions {
 
 async function send(path: string, { method = 'GET', body }: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   let payload = body;
   if (isNative) {
@@ -45,7 +46,7 @@ async function send(path: string, { method = 'GET', body }: RequestOptions): Pro
       method,
       headers,
       credentials: isNative ? 'omit' : 'include',
-      body: payload === undefined ? undefined : JSON.stringify(payload),
+      body: payload === undefined ? undefined : isForm ? (payload as FormData) : JSON.stringify(payload),
     });
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Check your connection.', 'NETWORK');
@@ -100,4 +101,21 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     throw new ApiError(res.status, err?.message ?? 'Request failed', err?.code, err?.details);
   }
   return data as T;
+}
+
+/** Uploads a file as a multipart form to our own API. Signs in again, once, if the session has lapsed. */
+export async function apiForm<T>(path: string, form: FormData): Promise<T> {
+  return api<T>(path, { method: 'POST', body: form });
+}
+
+/** Fetches a protected file (such as a stored document) as a blob, with the same sign-in handling as api(). */
+export async function apiBlob(path: string): Promise<Blob> {
+  let res = await send(path, {});
+  if (res.status === 401) {
+    const outcome = await refreshSession();
+    if (outcome === 'ok') res = await send(path, {});
+    else { accessToken = null; onAuthLost?.(); }
+  }
+  if (!res.ok) throw new ApiError(res.status, res.status === 404 ? 'That file is not available.' : 'Could not open the file.');
+  return res.blob();
 }

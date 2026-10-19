@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useUnread } from '@/features/chat/chat.api';
 import { useEarnings, useVendorSummary } from '../extras.api';
+import { useMyKyc } from '../kyc.api';
 import { CategoryGlyph } from '@/components/art/Art';
 import { apiMessage, rupees } from '../vendor-ui';
 import {
@@ -42,6 +43,8 @@ export function VendorOverviewPage() {
   const unread = useUnread(true).data?.vendor ?? 0;
   const summary = useVendorSummary(v.status === 'ACTIVE' || v.status === 'PENDING').data;
   const earnings = useEarnings().data;
+  const kyc = useMyKyc().data;
+  const needsKyc = kyc != null && kyc.required && kyc.status !== 'APPROVED';
   const needsPayout = earnings != null && earnings.payoutAccount == null && (earnings.totals.held + earnings.totals.onItsWay + earnings.totals.awaitingCustomerPayment > 0);
   return (
     <div className="space-y-8">
@@ -55,6 +58,12 @@ export function VendorOverviewPage() {
       {unread > 0 && (
         <Link to="/vendor/messages" className="flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-sm font-medium hover:bg-primary/10">
           <span>You have {unread} unread conversation{unread === 1 ? '' : 's'}</span><ArrowRight className="size-4 text-primary" />
+        </Link>
+      )}
+
+      {needsKyc && (
+        <Link to="/vendor/verification" className="flex items-center justify-between gap-3 rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm font-medium hover:bg-warning/15">
+          <span>{kyc.status === 'SUBMITTED' ? 'Your verification is being reviewed. You can send quotations once it is approved.' : kyc.status === 'CHANGES_REQUESTED' || kyc.status === 'REJECTED' ? 'Your verification needs your attention. Open it to see what to fix.' : 'Verify your business to send quotations and receive payouts. It takes a few minutes.'}</span><ArrowRight className="size-4 shrink-0" />
         </Link>
       )}
 

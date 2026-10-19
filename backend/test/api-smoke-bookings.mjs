@@ -3,6 +3,7 @@
 // Needs the backend on :4000 (PAYMENT_PROVIDER unset in development = test) and the demo seed:  node test/api-smoke-bookings.mjs
 // Creates its own users and vendors and removes them; restores the marketplace, payments and commission settings.
 import { createRequire } from 'node:module';
+import { useRules } from './_rules.mjs';
 const require = createRequire(new URL('../package.json', import.meta.url));
 const { PrismaClient } = require('@prisma/client');
 require('dotenv').config({ path: new URL('../.env', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
@@ -21,6 +22,7 @@ const stamp = Date.now();
 const names = ['cust', 'vend', 'other', 'vend2'];
 const emails = names.map((n) => `book-${n}-${stamp}@test.dev`);
 const sa = (await call('POST', '/auth/login', null, { email: 'superadmin@eventkarwalo.dev', password: 'EventKarwalo@123' })).json.accessToken;
+const restoreRules = await useRules(sa);
 const before = (await call('GET', '/platform/marketplace/settings', sa)).json;
 const flagBefore = (await call('GET', '/platform/marketplace', sa)).json.enabled;
 const inDays = (d) => new Date(Date.now() + d * 86_400_000).toISOString();
@@ -115,8 +117,9 @@ try {
   ok(r.status === 200 && r.json.booking.status === 'CANCELLED', 'customer cancels a paid booking 10 days out');
   ok((await prisma.payment.count({ where: { bookingId: c1, status: 'REFUNDED' } })) === 1, 'and the payment is refunded');
   const c2 = await offerPaid({ eventDate: inDays(1.5) });
-  r = await call('POST', `/bookings/${c2}/cancel`, tok.cust, {});
-  ok(r.status === 409, 'inside 3 days, a paid booking cannot be cancelled for free', r.text.slice(0, 120));
+  // (these suites run under the legacy refund tiers: everything back until 3 days out, nothing after. The real tiers are tested in api-smoke-payments.mjs)
+  r = await call('GET', `/bookings/${c2}`, tok.cust);
+  ok(r.json.booking.cancelPreview?.percent === 0 && r.json.booking.cancelPreview?.amount === 0, 'inside 3 days, cancelling would return nothing, and the customer is told so up front', JSON.stringify(r.json.booking.cancelPreview));
 
   // ---------------------------------------------------------------- disputes
   r = await call('POST', `/bookings/${c2}/dispute`, tok.cust, { reason: 'x' });
@@ -183,6 +186,7 @@ try {
   await call('PUT', '/platform/marketplace', sa, { enabled: false });
   ok((await call('GET', '/bookings', tok.cust)).status === 404, 'marketplace off: bookings are 404');
 } finally {
+  await restoreRules();
   await call('PUT', '/platform/marketplace', sa, { enabled: flagBefore });
   await call('PUT', '/platform/marketplace/settings', sa, { commissionBps: before.commissionBps, paymentsEnabled: before.payments.flagOn });
   await prisma.user.deleteMany({ where: { email: { in: emails } } });

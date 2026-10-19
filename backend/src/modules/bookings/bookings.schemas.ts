@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import { CONTACT_MESSAGE, findContactDetails } from '../vendors/contact-guard';
+import { quotationInputSchema } from '../requirements/quotation';
 
 const DAY = 86_400_000;
 export const OFFER_VALID_DAYS = 7;
 export const PAY_WITHIN_HOURS = 48;
-/** A customer can cancel a paid booking for a full refund until this long before the event. */
-export const FREE_CANCEL_DAYS = 3;
 /** A paid booking completes by itself this long after the event unless someone raises a dispute. */
 export const AUTO_COMPLETE_DAYS = 3;
 /** A customer can review a completed booking for this long. */
@@ -15,13 +14,24 @@ export const VENDOR_STRIKE_WINDOW_DAYS = 90;
 
 const text = (max: number) => z.string().trim().max(max).refine((v) => !findContactDetails(v), CONTACT_MESSAGE);
 
+/**
+ * An offer is either a plain price (`amount`) or a full quotation (`items` and the rest). With items the price is worked out from them:
+ * whatever `amount` says is ignored.
+ */
 export const offerSchema = z.object({
   conversationId: z.string().max(40),
   title: text(100).refine((v) => v.length >= 3, 'Give the offer a short title'),
   description: text(1500).nullable().optional(),
-  amount: z.number().int().min(1, 'Enter the price').max(100_000_000),
+  amount: z.number().int().min(1, 'Enter the price').max(100_000_000).optional(),
   eventDate: z.coerce.date().refine((d) => d.getTime() >= Date.now() + DAY, 'The event must be at least a day away'),
-});
+  items: quotationInputSchema.shape.items.optional(),
+  discount: quotationInputSchema.shape.discount.optional(),
+  inclusions: quotationInputSchema.shape.inclusions.optional(),
+  exclusions: quotationInputSchema.shape.exclusions.optional(),
+  terms: quotationInputSchema.shape.terms.optional(),
+  validUntil: quotationInputSchema.shape.validUntil.optional(),
+  schedule: quotationInputSchema.shape.schedule.optional(),
+}).refine((v) => v.amount != null || (v.items && v.items.length > 0), { message: 'Enter the price', path: ['amount'] });
 
 export const respondSchema = z.object({ accept: z.boolean() });
 export const reasonSchema = z.object({ reason: text(500).refine((v) => v.length >= 3, 'Say briefly why') });

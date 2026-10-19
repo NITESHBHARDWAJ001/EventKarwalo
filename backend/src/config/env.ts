@@ -22,7 +22,11 @@ const schema = z.object({
   APP_URL: z.string().url().optional(),
   /** Encrypts vendors' payout account details at rest. Set a long random value in production; without it a key derived from JWT_ACCESS_SECRET is used. */
   PAYOUT_ENCRYPTION_KEY: z.string().min(32).optional(),
-  PAYMENT_PROVIDER: z.enum(['test', 'none']).optional(),
+  PAYMENT_PROVIDER: z.enum(['test', 'razorpay', 'none']).optional(),
+  /** Razorpay keys (use the rzp_test_ pair until you are live). The webhook secret is the one you set on the webhook in the Razorpay dashboard. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

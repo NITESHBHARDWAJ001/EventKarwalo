@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BadgeCheck, CalendarDays, Clock, MapPin, MessageSquare, Pencil, Plus, Star, Users } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, Pencil, Plus, Users } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState, ErrorState } from '@/components/states';
 import { Button } from '@/components/ui/button';
@@ -10,14 +10,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useStartConversation } from '@/features/chat/chat.api';
 import { selectClass } from '@/features/vendors/dashboard/vendor-dashboard-ui';
-import { apiMessage, rupees, VendorAvatar } from '@/features/vendors/vendor-ui';
+import { apiMessage, rupees } from '@/features/vendors/vendor-ui';
 import { useServiceCategories } from '@/features/vendors/vendors.api';
 import { useCoverage, useEditRequest } from '@/features/vendors/extras.api';
 import { cn } from '@/lib/utils';
 import { ApiError } from '@/api/client';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { budgetText, fmtDate, fmtDateTime, RequestStatusChip, timeLeft, BidStatusChip } from './request-ui';
-import { useAcceptBid, useCloseRequest, useCreateRequest, useMyRequests, useRequest } from './requests.api';
+import { budgetText, fmtDate, fmtDateTime, RequestStatusChip, timeLeft } from './request-ui';
+import { FinalizeDialog, QuotesPanel } from './QuotesPanel';
+import { useAcceptBid, useCloseRequest, useCreateRequest, useMyRequests, useRequest, type PosterBid } from './requests.api';
 
 function Page({ children }: { children: React.ReactNode }) { return <div className="max-w-4xl">{children}</div>; }
 
@@ -161,7 +162,7 @@ export function RequestDetailPage() {
   const close = useCloseRequest(id);
   const start = useStartConversation();
   const navigate = useNavigate();
-  const [choosing, setChoosing] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [choosing, setChoosing] = useState<PosterBid | null>(null);
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,54 +191,21 @@ export function RequestDetailPage() {
       {open && r.matchedVendors != null && <p className="mt-3 text-sm text-muted-foreground">{r.matchedVendors === 0 ? 'No matching vendors yet. We will show it to vendors who join your area.' : `Shown to ${r.matchedVendors} matching vendor${r.matchedVendors === 1 ? '' : 's'}.`}</p>}
       {open && (
         <p className="mt-4 flex items-center gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm"><Clock className="size-4 text-primary" />
-          {new Date(r.biddingEndsAt) > new Date() ? <>Bidding closes {fmtDateTime(r.biddingEndsAt)} ({timeLeft(r.biddingEndsAt)}). You can choose a bid at any time.</> : <>Bidding has closed. Please choose a bid within 3 days of {fmtDateTime(r.biddingEndsAt)}, or the request expires.</>}
+          {new Date(r.biddingEndsAt) > new Date() ? <>Bidding closes {fmtDateTime(r.biddingEndsAt)} ({timeLeft(r.biddingEndsAt)}). You can choose a quotation at any time.</> : <>Bidding has closed. Please choose a quotation within 3 days of {fmtDateTime(r.biddingEndsAt)}, or the request expires.</>}
         </p>
       )}
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
 
-      <h2 className="mt-10 font-heading text-2xl font-semibold">Bids ({bids.length})</h2>
+      <h2 className="mt-10 font-heading text-2xl font-semibold">Quotations ({bids.length})</h2>
       {bids.length === 0
-        ? <p className="mt-3 text-sm text-muted-foreground">{r.matchedVendors === 0 ? 'No bids yet, and no vendor for this service covers your area at the moment. You can close this request, or leave it open in case one joins.' : 'No bids yet. Matching vendors have been shown your request and will bid soon.'}</p>
-        : (
-          <ul className="mt-4 space-y-3">
-            {bids.map((b, i) => (
-              <li key={b.id} className="rounded-xl border bg-card p-4 shadow-sm">
-                <div className="flex flex-wrap items-start gap-4">
-                  <VendorAvatar name={b.vendor.businessName} logoUrl={b.vendor.logoUrl} className="size-11 text-base" />
-                  <div className="min-w-0 flex-1 basis-56">
-                    <p className="flex flex-wrap items-center gap-2 font-semibold">
-                      <Link to={`/vendors/${b.vendor.slug}`} className="hover:text-primary">{b.vendor.businessName}</Link>
-                      {b.vendor.verified && <BadgeCheck className="size-4 text-success" aria-label="Verified" />}
-                      {i === 0 && open && bids.length > 1 && <span className="rounded-full bg-success/12 px-2 py-0.5 text-xs font-medium text-success">Lowest</span>}
-                      {r.status === 'AWARDED' && <BidStatusChip status={b.status} />}
-                    </p>
-                    <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                      {b.vendor.city && <span>{b.vendor.city}</span>}
-                      {b.vendor.ratingAvg != null && b.vendor.ratingCount ? <span className="inline-flex items-center gap-1"><Star className="size-3.5 fill-warning text-warning" /><strong className="text-foreground">{b.vendor.ratingAvg.toFixed(1)}</strong> ({b.vendor.ratingCount} review{b.vendor.ratingCount === 1 ? '' : 's'})</span> : <span>No reviews yet</span>}
-                      <Link to={`/vendors/${b.vendor.slug}`} className="font-medium text-primary hover:underline">View profile</Link>
-                    </p>
-                    {b.note && <p className="mt-2 text-sm text-muted-foreground">{b.note}</p>}
-                    <p className="mt-1 text-xs text-muted-foreground">Updated {fmtDateTime(b.updatedAt)}{b.revisions > 0 && ` · revised ${b.revisions} time${b.revisions === 1 ? '' : 's'}`}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-heading text-2xl font-semibold">{rupees(b.amount)}</p>
-                    <div className="mt-2 flex flex-wrap justify-end gap-2">
-                      <Button size="sm" variant="outline" disabled={start.isPending} onClick={() => message(b.vendor.slug)}><MessageSquare /> Message</Button>
-                      {open && b.status === 'ACTIVE' && <Button size="sm" onClick={() => setChoosing({ id: b.id, name: b.vendor.businessName, amount: b.amount })}>Accept</Button>}
-                    </div>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        ? <p className="mt-3 text-sm text-muted-foreground">{r.matchedVendors === 0 ? 'No quotations yet, and no vendor for this service covers your area at the moment. You can close this request, or leave it open in case one joins.' : 'No quotations yet. Matching vendors have been shown your request and will send theirs soon.'}</p>
+        : <QuotesPanel r={r} onChoose={(b) => { setError(null); setChoosing(b); }} onMessage={message} messaging={start.isPending} />}
 
       {open && <div className="mt-10 flex flex-wrap gap-2 border-t pt-5"><Button variant="outline" onClick={() => setEditing(true)}><Pencil />Edit or give vendors more time</Button><Button variant="ghost" className="text-destructive" onClick={() => setClosing(true)}>Close this request</Button></div>}
       {editing && <EditRequestDialog r={r} onClose={() => setEditing(false)} />}
 
-      <ConfirmDialog open={choosing !== null} onOpenChange={(o) => !o && setChoosing(null)} title={`Accept ${choosing?.name ?? ''}?`}
-        description={`You are choosing their bid of ${choosing ? rupees(choosing.amount) : ''}. The other bids are declined, and a chat with this vendor opens so you can confirm the details.`} confirmLabel="Accept bid" pending={accept.isPending}
-        onConfirm={() => choosing && accept.mutate(choosing.id, { onSuccess: (res) => navigate(`/messages/${res.conversationId}`), onError: (e) => { setError(apiMessage(e)); setChoosing(null); } })} />
+      {choosing && <FinalizeDialog r={r} bid={choosing} pending={accept.isPending} error={error} onClose={() => setChoosing(null)}
+        onConfirm={() => accept.mutate(choosing.id, { onSuccess: (res) => navigate(`/bookings/${res.bookingId}`), onError: (e) => setError(apiMessage(e)) })} />}
       <ConfirmDialog open={closing} onOpenChange={setClosing} title="Close this request?" description="Vendors can no longer bid and existing bids are declined." confirmLabel="Close request" pending={close.isPending}
         onConfirm={() => close.mutate(undefined, { onSuccess: () => setClosing(false), onError: (e) => { setError(apiMessage(e)); setClosing(false); } })} />
     </Page>

@@ -19,12 +19,16 @@ import { reviewsRouter } from './modules/reviews/reviews.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { vendorExtrasRouter } from './modules/vendors/vendor-extras.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
+import { kycRouter } from './modules/kyc/kyc.routes';
+import { webhooksRouter } from './modules/bookings/webhooks.routes';
 
 export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN.split(','), credentials: true }));
+  // Gateway webhooks need the exact bytes that were sent (their signature covers them), so they come before the JSON parser.
+  app.use('/api/v1/webhooks', webhooksRouter);
   app.use(express.json({ limit: '2mb' }));
   app.use(cookieParser());
 
@@ -38,6 +42,7 @@ export function createApp() {
   v1.use('/organizations', organizationsRouter);
   v1.use('/platform', platformRouter);
   v1.use('/me', meRouter);
+  v1.use('/vendors/me/kyc', kycRouter);
   v1.use('/vendors', vendorExtrasRouter);
   v1.use('/vendors', vendorsRouter);
   v1.use('/reports', reportsRouter);

@@ -3,6 +3,7 @@
 //   node test/api-smoke-analytics.mjs
 // Creates its own users and removes them; restores the marketplace and payments settings.
 import { createRequire } from 'node:module';
+import { useRules } from './_rules.mjs';
 const require = createRequire(new URL('../package.json', import.meta.url));
 const { PrismaClient } = require('@prisma/client');
 require('dotenv').config({ path: new URL('../.env', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
@@ -22,6 +23,7 @@ const stamp = Date.now();
 const names = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'vend', 'vend2'];
 const emails = names.map((n) => `ana-${n}-${stamp}@test.dev`);
 const sa = (await call('POST', '/auth/login', null, { email: 'superadmin@eventkarwalo.dev', password: 'EventKarwalo@123' })).json.accessToken;
+const restoreRules = await useRules(sa);
 const saUser = await prisma.user.findUnique({ where: { email: 'superadmin@eventkarwalo.dev' } });
 const before = (await call('GET', '/platform/marketplace/settings', sa)).json;
 const flagBefore = (await call('GET', '/platform/marketplace', sa)).json.enabled;
@@ -142,6 +144,7 @@ try {
   await call('PUT', '/platform/marketplace', sa, { enabled: false });
   ok((await call('GET', '/platform/marketplace/analytics', sa)).status === 200, 'admins can still read analytics while the marketplace is closed');
 } finally {
+  await restoreRules();
   await prisma.notification.deleteMany({ where: { userId: saUser.id, createdAt: { gte: started } } });
   await call('PUT', '/platform/marketplace', sa, { enabled: flagBefore });
   await call('PUT', '/platform/marketplace/settings', sa, { paymentsEnabled: before.payments.flagOn, commissionBps: before.commissionBps });

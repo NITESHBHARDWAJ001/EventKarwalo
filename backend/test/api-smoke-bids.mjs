@@ -2,6 +2,7 @@
 // Needs the backend on :4000 and the demo seed loaded:  node test/api-smoke-bids.mjs
 // Creates its own users and vendors and removes them at the end; puts the marketplace flag back.
 import { createRequire } from 'node:module';
+import { useRules } from './_rules.mjs';
 const require = createRequire(new URL('../package.json', import.meta.url));
 const { PrismaClient } = require('@prisma/client');
 require('dotenv').config({ path: new URL('../.env', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
@@ -20,6 +21,7 @@ const stamp = Date.now();
 const names = ['poster', 'va', 'vb', 'vc', 'stranger'];
 const emails = names.map((n) => `bids-${n}-${stamp}@test.dev`);
 const sa = (await call('POST', '/auth/login', null, { email: 'superadmin@eventkarwalo.dev', password: 'EventKarwalo@123' })).json.accessToken;
+const restoreRules = await useRules(sa);
 const flagBefore = (await call('GET', '/platform/marketplace', sa)).json.enabled;
 const inDays = (d, h = 0) => new Date(Date.now() + d * 86_400_000 + h * 3_600_000).toISOString();
 
@@ -176,6 +178,7 @@ try {
   await call('PUT', '/platform/marketplace', sa, { enabled: false });
   ok((await call('GET', '/requirements/mine', tok.poster)).status === 404, 'marketplace off: requirements are 404');
 } finally {
+  await restoreRules();
   await call('PUT', '/platform/marketplace', sa, { enabled: flagBefore });
   await prisma.user.deleteMany({ where: { email: { in: emails } } });
   await prisma.$disconnect();

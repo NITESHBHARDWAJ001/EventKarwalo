@@ -3,6 +3,7 @@
 // PAYMENT_PROVIDER unset = test) and the demo seed:  node test/api-smoke-notifications.mjs
 // Creates its own users and removes them; restores the marketplace and payments settings and removes the admin notices it caused.
 import { createRequire } from 'node:module';
+import { useRules } from './_rules.mjs';
 const require = createRequire(new URL('../package.json', import.meta.url));
 const { PrismaClient } = require('@prisma/client');
 require('dotenv').config({ path: new URL('../.env', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
@@ -22,6 +23,7 @@ const stamp = Date.now();
 const names = ['cust', 'va', 'vb', 'vc'];
 const emails = names.map((n) => `note-${n}-${stamp}@test.dev`);
 const sa = (await call('POST', '/auth/login', null, { email: 'superadmin@eventkarwalo.dev', password: 'EventKarwalo@123' })).json.accessToken;
+const restoreRules = await useRules(sa);
 const saUser = await prisma.user.findUnique({ where: { email: 'superadmin@eventkarwalo.dev' } });
 const before = (await call('GET', '/platform/marketplace/settings', sa)).json;
 const flagBefore = (await call('GET', '/platform/marketplace', sa)).json.enabled;
@@ -178,6 +180,7 @@ try {
   ok(!JSON.stringify(list).includes(emails[0]) && !JSON.stringify(list).includes('userId'), 'no emails or internal ids in the inbox payload');
   ok((await inbox(tok.vc)).notifications.every((n) => !n.title.includes('DJ for a notification test')), "an unrelated vendor's inbox has nothing from other people's deals");
 } finally {
+  await restoreRules();
   await prisma.notification.deleteMany({ where: { userId: saUser.id, createdAt: { gte: started }, type: { startsWith: 'ADMIN_' } } });
   await prisma.notification.deleteMany({ where: { userId: saUser.id, createdAt: { gte: started } } });
   await call('PUT', '/platform/marketplace', sa, { enabled: flagBefore });

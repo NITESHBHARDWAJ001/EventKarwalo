@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { z } from 'zod';
 import { prisma } from '../../database/prisma';
 import { HttpError } from '../../common/utils/http-error';
@@ -7,6 +7,9 @@ import { inr, notify, notifyMany } from '../notifications/notifications.service'
 import { createFromBid } from '../bookings/bookings.service';
 import { addStrike, recentStrikes } from '../vendors/strikes';
 import { istDay } from '../vendors/availability.service';
+import { assertKycApproved, kycApproved } from '../kyc/kyc.service';
+import { getRules, type BidVisibility } from '../marketplace/marketplace-rules';
+import { buildDetails, stable, summarize, type QuotationDetails } from './quotation';
 import {
   GRACE_DAYS, MAX_BIDDING_DAYS, MAX_OPEN_REQUESTS, MAX_REVISIONS, POSTING_PAUSE_DAYS, STRIKE_LIMIT, STRIKE_WINDOW_DAYS,
   type acceptSchema, type bidSchema, type createRequirementSchema, type updateRequirementSchema,
@@ -66,7 +69,7 @@ export function matchingVendors(categoryId: string, pinCode: string, eventDate: 
     status: 'ACTIVE', ...(excludeOwnerId ? { ownerId: { not: excludeOwnerId } } : {}), categories: { some: { categoryId } },
     OR: [{ areas: { some: { pinCode: { in: [pinCode, pinCode.slice(0, 3)] } } } }, { basePinCode: pinCode }],
     // Free that day: not blocked by the vendor, and no paid job already on it.
-    ...(eventDate ? { unavailable: { none: { date: istDay(eventDate) } }, bookings: { none: { status: 'PAID' as const, eventDate: { gte: new Date(istDay(eventDate).getTime() - IST_MS), lt: new Date(istDay(eventDate).getTime() + DAY - IST_MS) } } } } : {}),
+    ...(eventDate ? { unavailable: { none: { date: istDay(eventDate) } }, bookings: { none: { status: { in: ['CONFIRMED' as const, 'PAID' as const] }, eventDate: { gte: new Date(istDay(eventDate).getTime() - IST_MS), lt: new Date(istDay(eventDate).getTime() + DAY - IST_MS) } } } } : {}),
   };
 }
 
@@ -125,8 +128,9 @@ export async function getMine(userId: string, id: string) {
       bids: {
         where: { status: { not: 'WITHDRAWN' } }, orderBy: [{ amount: 'asc' }, { createdAt: 'asc' }],
         select: {
-          id: true, amount: true, note: true, status: true, updatedAt: true, _count: { select: { revisions: true } },
-          vendor: { select: { businessName: true, slug: true, logoUrl: true, verified: true, city: true, ratingAvg: true, ratingCount: true } },
+          id: true, amount: true, note: true, details: true, status: true, updatedAt: true, createdAt: true,
+          revisions: { orderBy: { createdAt: 'asc' }, select: { amount: true, createdAt: true } },
+          vendor: { select: { businessName: true, slug: true, logoUrl: true, verified: true, city: true, ratingAvg: true, ratingCount: true, basePinCode: true, areas: { select: { pinCode: true } } } },
         },
       },
     },
@@ -134,16 +138,33 @@ export async function getMine(userId: string, id: string) {
   if (!r) throw HttpError.notFound();
   const { posterId: _p, bids, ...rest } = r;
   const matchedVendors = await prisma.vendorProfile.count({ where: matchingVendors(r.categoryId, r.pinCode, r.eventDate, userId) });
-  return { requirement: { ...rest, matchedVendors, bids: bids.map(({ _count, ...b }) => ({ ...b, revisions: Math.max(0, _count.revisions - 1) })) } };
+  const now = Date.now();
+  return {
+    requirement: {
+      ...rest, matchedVendors,
+      bids: bids.map(({ revisions, vendor: { basePinCode, areas, ...vendor }, details, ...b }) => {
+        const d = details as QuotationDetails | null;
+        return {
+          ...b, vendor, details: d, revisions: Math.max(0, revisions.length - 1),
+          /** Every price this vendor has put on the request, oldest first, so a customer can see a quote coming down. */
+          history: revisions.map((x) => ({ amount: x.amount, at: x.createdAt })),
+          nearness: nearness(r.pinCode, basePinCode, areas.map((a) => a.pinCode)),
+          expired: Boolean(d?.validUntil && new Date(d.validUntil).getTime() < now),
+        };
+      }),
+    },
+  };
 }
 
 export async function accept(userId: string, id: string, input: z.infer<typeof acceptSchema>) {
   const r = await prisma.serviceRequirement.findFirst({ where: { id, posterId: userId }, select: { id: true, title: true, status: true, eventDate: true } });
   if (!r) throw HttpError.notFound();
   if (r.status !== 'OPEN') throw HttpError.conflict(`This request is already ${r.status.toLowerCase()}`);
-  const bid = await prisma.bid.findFirst({ where: { id: input.bidId, requirementId: id, status: 'ACTIVE' }, select: { id: true, amount: true, vendor: { select: { id: true, ownerId: true, status: true } } } });
+  const bid = await prisma.bid.findFirst({ where: { id: input.bidId, requirementId: id, status: 'ACTIVE' }, select: { id: true, amount: true, details: true, vendor: { select: { id: true, ownerId: true, status: true } } } });
   if (!bid) throw HttpError.notFound('That bid is not available');
   if (bid.vendor.status !== 'ACTIVE') throw HttpError.conflict('This vendor is not available any more');
+  const quote = bid.details as QuotationDetails | null;
+  if (quote?.validUntil && new Date(quote.validUntil).getTime() < Date.now()) throw HttpError.conflict('This quotation has expired. Ask the vendor to refresh it.');
 
   const others = (await bidderOwners(id)).filter((o) => o !== bid.vendor.ownerId);
   await prisma.$transaction([
@@ -152,13 +173,13 @@ export async function accept(userId: string, id: string, input: z.infer<typeof a
     prisma.serviceRequirement.update({ where: { id }, data: { status: 'AWARDED' } }),
   ]);
   // The price and job are agreed: open a booking that waits for payment on the platform.
-  const booking = await createFromBid({ customerId: userId, vendorId: bid.vendor.id, requirementId: id, title: r.title, amount: bid.amount, eventDate: r.eventDate });
+  const booking = await createFromBid({ customerId: userId, vendorId: bid.vendor.id, requirementId: id, title: r.title, amount: bid.amount, eventDate: r.eventDate, details: quote });
   // Hand over to chat: the next step (details, booking) happens in a thread on the platform.
   const convo = await prisma.conversation.upsert({
     where: { vendorId_customerId: { vendorId: bid.vendor.id, customerId: userId } }, update: {}, create: { vendorId: bid.vendor.id, customerId: userId },
   });
   await prisma.$transaction([
-    prisma.message.create({ data: { conversationId: convo.id, senderId: userId, body: `I accepted your bid of ₹${bid.amount.toLocaleString('en-IN')} for "${r.title}". Please pay on Event Karwalo to confirm the booking, and we can finalise the details here.` } }),
+    prisma.message.create({ data: { conversationId: convo.id, senderId: userId, body: `I accepted your bid of ₹${bid.amount.toLocaleString('en-IN')} for "${r.title}". Please make the first payment on Event Karwalo to confirm the booking, and we can finalise the details here.` } }),
     prisma.conversation.update({ where: { id: convo.id }, data: { lastMessageAt: new Date(), customerReadAt: new Date() } }),
   ]);
   await notify(bid.vendor.ownerId, { type: 'BID_ACCEPTED', title: `Your bid was accepted: ${r.title}`, body: `${inr(bid.amount)}. The customer has been asked to pay on Event Karwalo.`, url: '/vendor/bookings', email: true });
@@ -185,7 +206,7 @@ export async function close(userId: string, id: string) {
 async function myVendor(userId: string) {
   const v = await prisma.vendorProfile.findUnique({
     where: { ownerId: userId },
-    select: { id: true, status: true, businessName: true, basePinCode: true, categories: { select: { categoryId: true } }, areas: { select: { pinCode: true } }, unavailable: { where: { date: { gte: istDay(new Date()) } }, select: { date: true } }, bookings: { where: { status: 'PAID', eventDate: { gte: new Date() } }, select: { eventDate: true } } },
+    select: { id: true, status: true, businessName: true, basePinCode: true, categories: { select: { categoryId: true } }, areas: { select: { pinCode: true } }, unavailable: { where: { date: { gte: istDay(new Date()) } }, select: { date: true } }, bookings: { where: { status: { in: ['CONFIRMED', 'PAID'] }, eventDate: { gte: new Date() } }, select: { eventDate: true } } },
   });
   if (!v) throw HttpError.notFound('You do not have a vendor profile yet');
   return v;
@@ -205,6 +226,41 @@ function leadWhere(v: Vendor): Prisma.ServiceRequirementWhereInput {
     categoryId: { in: v.categories.map((c) => c.categoryId) },
     OR: [{ pinCode: { in: exact } }, ...prefixes.map((p) => ({ pinCode: { startsWith: p } }))],
     ...(blocked.length ? { NOT: { OR: blocked } } : {}),
+  };
+}
+
+/** How close a vendor is to the event: the same pin code, the same area (first four digits), or the same region (first three). */
+export function nearness(requestPin: string, basePin: string | null, areaPins: string[]) {
+  let score = 0;
+  for (const pin of [basePin, ...areaPins]) {
+    if (!pin) continue;
+    if (pin.length === 6) {
+      if (pin === requestPin) { score = 3; break; }
+      if (pin.slice(0, 4) === requestPin.slice(0, 4)) score = Math.max(score, 2);
+      else if (pin.slice(0, 3) === requestPin.slice(0, 3)) score = Math.max(score, 1);
+    } else if (pin.length === 3 && requestPin.startsWith(pin)) score = Math.max(score, 1);
+  }
+  return { score, label: ['Further away', 'Same region', 'Nearby', 'Same pin code'][score]! };
+}
+
+/** The other quotations on a request, when the platform lets vendors see them. Anonymous hides who sent each one. */
+async function othersFor(requirementId: string, myVendorId: string, mode: BidVisibility) {
+  const bids = await prisma.bid.findMany({
+    where: { requirementId, vendorId: { not: myVendorId }, status: 'ACTIVE' }, orderBy: { amount: 'asc' },
+    select: { amount: true, details: true, updatedAt: true, _count: { select: { revisions: true } }, vendor: { select: { businessName: true, slug: true, verified: true, ratingAvg: true, ratingCount: true } } },
+  });
+  return bids.map((b, i) => ({
+    amount: b.amount, lowest: i === 0, revisions: Math.max(0, b._count.revisions - 1), updatedAt: b.updatedAt, summary: summarize(b.details as QuotationDetails | null),
+    ...(mode === 'full' ? { vendor: { businessName: b.vendor.businessName, slug: b.vendor.slug, verified: b.vendor.verified, ratingAvg: b.vendor.ratingAvg, ratingCount: b.vendor.ratingCount } } : {}),
+  }));
+}
+
+/** What the quotation form needs to know: the platform's limits on payment schedules, and whether this vendor may send quotations yet. */
+export async function quoteRules(userId: string) {
+  const [rules, v] = await Promise.all([getRules(), prisma.vendorProfile.findUnique({ where: { ownerId: userId }, select: { id: true } })]);
+  return {
+    minAdvancePercent: rules.minAdvancePercent, defaultAdvancePercent: rules.defaultAdvancePercent, maxInstallments: rules.maxInstallments, balanceDaysBeforeEvent: rules.balanceDaysBeforeEvent,
+    refundTiers: rules.refundTiers, bidVisibility: rules.bidVisibility, kycRequired: rules.kycRequired, kycApproved: v ? await kycApproved(v.id) : false,
   };
 }
 
@@ -262,40 +318,56 @@ export async function getLead(userId: string, id: string) {
     select: LEAD,
   });
   if (!r) throw HttpError.notFound();
-  const [comp, bid] = await Promise.all([
+  const [comp, bid, rules, approved] = await Promise.all([
     competition([r.id]),
-    prisma.bid.findUnique({ where: { requirementId_vendorId: { requirementId: r.id, vendorId: v.id } }, select: { id: true, amount: true, note: true, status: true, revisions: { orderBy: { createdAt: 'asc' }, select: { amount: true, note: true, createdAt: true } } } }),
+    prisma.bid.findUnique({ where: { requirementId_vendorId: { requirementId: r.id, vendorId: v.id } }, select: { id: true, amount: true, note: true, details: true, status: true, revisions: { orderBy: { createdAt: 'asc' }, select: { amount: true, note: true, createdAt: true } } } }),
+    getRules(), kycApproved(v.id),
   ]);
   const open = r.status === 'OPEN' && r.biddingEndsAt > new Date();
-  return { lead: { ...leadView(r, comp), myBid: bid, canBid: open && v.status === 'ACTIVE' && (!bid || bid.status === 'ACTIVE' || bid.status === 'WITHDRAWN') } };
+  const others = rules.bidVisibility === 'off' ? null : await othersFor(r.id, v.id, rules.bidVisibility);
+  return { lead: { ...leadView(r, comp), myBid: bid, others, visibility: rules.bidVisibility, kycApproved: approved, canBid: open && v.status === 'ACTIVE' && approved && (!bid || bid.status === 'ACTIVE' || bid.status === 'WITHDRAWN') } };
 }
 
-/** Place a bid, or revise it. Every price is kept in the bid's history. */
+/** Place a bid, or revise it. Every price (and the quotation behind it) is kept in the bid's history. */
 export async function placeBid(userId: string, requirementId: string, input: z.infer<typeof bidSchema>) {
   const v = await myVendor(userId);
   if (v.status !== 'ACTIVE') throw HttpError.forbidden('Your profile must be live to bid');
+  await assertKycApproved(v.id);
   const r = await prisma.serviceRequirement.findFirst({ where: { id: requirementId, posterId: { not: userId }, ...leadWhere(v) }, select: { id: true, status: true, biddingEndsAt: true, posterId: true, title: true } });
   if (!r) throw HttpError.notFound();
   if (r.status !== 'OPEN') throw HttpError.conflict('This request is no longer open');
   if (r.biddingEndsAt <= new Date()) throw HttpError.conflict('Bidding on this request has ended');
 
-  const existing = await prisma.bid.findUnique({ where: { requirementId_vendorId: { requirementId, vendorId: v.id } }, select: { id: true, amount: true, note: true, status: true, _count: { select: { revisions: true } } } });
+  let amount = input.amount ?? 0;
+  let details: QuotationDetails | null = null;
+  if (input.items) {
+    try {
+      const built = buildDetails({ items: input.items, discount: input.discount ?? 0, inclusions: input.inclusions ?? [], exclusions: input.exclusions ?? [], terms: input.terms, validUntil: input.validUntil, schedule: input.schedule }, await getRules());
+      amount = built.amount; details = built.details;
+    } catch (e) { throw HttpError.badRequest(e instanceof Error ? e.message : 'Check the quotation'); }
+  }
+  if (amount < 1) throw HttpError.badRequest('Enter your price');
+  const json = details ? (details as unknown as Prisma.InputJsonValue) : undefined;
+
+  const existing = await prisma.bid.findUnique({ where: { requirementId_vendorId: { requirementId, vendorId: v.id } }, select: { id: true, amount: true, note: true, details: true, status: true, _count: { select: { revisions: true } } } });
   const note = input.note ?? null;
   if (!existing) {
-    const bid = await prisma.bid.create({ data: { requirementId, vendorId: v.id, amount: input.amount, note, revisions: { create: { amount: input.amount, note } } }, select: { id: true, amount: true, note: true, status: true } });
-    await audit({ actorId: userId, action: 'bid.placed', entity: 'Bid', entityId: bid.id, metadata: { requirementId, amount: input.amount } });
-    await notify(r.posterId, { type: 'NEW_BID', title: `New bid on ${r.title}`, body: `${v.businessName} bid ${inr(input.amount)}.`, url: `/requests/${requirementId}`, email: true });
+    const bid = await prisma.bid.create({ data: { requirementId, vendorId: v.id, amount, note, details: json, revisions: { create: { amount, note, details: json } } }, select: { id: true, amount: true, note: true, status: true } });
+    await audit({ actorId: userId, action: 'bid.placed', entity: 'Bid', entityId: bid.id, metadata: { requirementId, amount, items: details?.items.length ?? 0 } });
+    await notify(r.posterId, { type: 'NEW_BID', title: `New bid on ${r.title}`, body: `${v.businessName} bid ${inr(amount)}.`, url: `/requests/${requirementId}`, email: true });
     return { bid };
   }
   if (existing.status === 'ACCEPTED' || existing.status === 'REJECTED') throw HttpError.conflict(`This bid was already ${existing.status.toLowerCase()}`);
-  if (existing.status === 'ACTIVE' && existing.amount === input.amount && existing.note === note) return { bid: { id: existing.id, amount: existing.amount, note: existing.note, status: existing.status } };
+  const sameDetails = stable(existing.details ?? null) === stable(details ?? null);
+  if (existing.status === 'ACTIVE' && existing.amount === amount && existing.note === note && sameDetails) return { bid: { id: existing.id, amount: existing.amount, note: existing.note, status: existing.status } };
   if (existing._count.revisions > MAX_REVISIONS) throw HttpError.badRequest(`A bid can be revised ${MAX_REVISIONS} times`);
   const bid = await prisma.bid.update({
-    where: { id: existing.id }, data: { amount: input.amount, note, status: 'ACTIVE', revisions: { create: { amount: input.amount, note } } },
+    where: { id: existing.id }, data: { amount, note, details: json ?? Prisma.DbNull, status: 'ACTIVE', revisions: { create: { amount, note, details: json } } },
     select: { id: true, amount: true, note: true, status: true },
   });
-  await audit({ actorId: userId, action: 'bid.revised', entity: 'Bid', entityId: bid.id, metadata: { requirementId, from: existing.amount, to: input.amount } });
-  await notify(r.posterId, { type: 'BID_REVISED', title: `${v.businessName} changed their bid on ${r.title}`, body: `Now ${inr(input.amount)} (was ${inr(existing.amount)}).`, url: `/requests/${requirementId}` });
+  await audit({ actorId: userId, action: 'bid.revised', entity: 'Bid', entityId: bid.id, metadata: { requirementId, from: existing.amount, to: amount } });
+  const change = amount === existing.amount ? 'updated their quotation' : amount < existing.amount ? 'lowered their price' : 'raised their price';
+  await notify(r.posterId, { type: 'BID_REVISED', title: `${v.businessName} ${change} on ${r.title}`, body: amount === existing.amount ? 'Take another look at what is included.' : `Now ${inr(amount)} (was ${inr(existing.amount)}).`, url: `/requests/${requirementId}` });
   return { bid };
 }
 

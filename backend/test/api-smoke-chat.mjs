@@ -2,6 +2,7 @@
 // Needs the backend on :4000 and the demo seed loaded:  node test/api-smoke-chat.mjs
 // Creates its own users and vendor and removes them at the end; puts the marketplace flag back.
 import { createRequire } from 'node:module';
+import { useRules } from './_rules.mjs';
 const require = createRequire(new URL('../package.json', import.meta.url));
 const { PrismaClient } = require('@prisma/client');
 require('dotenv').config({ path: new URL('../.env', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
@@ -19,6 +20,7 @@ const prisma = new PrismaClient();
 const stamp = Date.now();
 const emails = ['vendor', 'cust', 'other'].map((n) => `chat-${n}-${stamp}@test.dev`);
 const sa = (await call('POST', '/auth/login', null, { email: 'superadmin@eventkarwalo.dev', password: 'EventKarwalo@123' })).json.accessToken;
+const restoreRules = await useRules(sa);
 const flagBefore = (await call('GET', '/platform/marketplace', sa)).json.enabled;
 
 try {
@@ -98,6 +100,7 @@ try {
   await call('PUT', '/platform/marketplace', sa, { enabled: false });
   ok((await call('GET', '/conversations', custTok)).status === 404, 'marketplace off: chat is 404');
 } finally {
+  await restoreRules();
   await call('PUT', '/platform/marketplace', sa, { enabled: flagBefore });
   await prisma.user.deleteMany({ where: { email: { in: emails } } });
   await prisma.$disconnect();

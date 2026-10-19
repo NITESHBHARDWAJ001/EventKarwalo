@@ -35,7 +35,7 @@ export async function getMine(userId: string, from?: string, to?: string) {
   const end = to ? dayDate(to) : new Date(start.getTime() + 120 * DAY);
   const [blocked, jobs] = await Promise.all([
     prisma.vendorUnavailableDate.findMany({ where: { vendorId: v.id, date: { gte: start, lte: end } }, orderBy: { date: 'asc' }, select: { date: true, reason: true } }),
-    prisma.booking.findMany({ where: { vendorId: v.id, status: { in: ['PAID', 'AWAITING_PAYMENT', 'OFFERED'] }, eventDate: { gte: new Date(start.getTime() - IST_OFFSET), lte: new Date(end.getTime() + DAY) } }, orderBy: { eventDate: 'asc' }, select: { id: true, title: true, status: true, eventDate: true } }),
+    prisma.booking.findMany({ where: { vendorId: v.id, status: { in: ['CONFIRMED', 'PAID', 'AWAITING_PAYMENT', 'OFFERED'] }, eventDate: { gte: new Date(start.getTime() - IST_OFFSET), lte: new Date(end.getTime() + DAY) } }, orderBy: { eventDate: 'asc' }, select: { id: true, title: true, status: true, eventDate: true } }),
   ]);
   return {
     blocked: blocked.map((b) => ({ date: isoDay(b.date), reason: b.reason })),
@@ -71,7 +71,7 @@ export async function publicMonth(slug: string, month: string) {
   const next = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
   const [blocked, booked] = await Promise.all([
     prisma.vendorUnavailableDate.findMany({ where: { vendorId: v.id, date: { gte: start, lt: next } }, select: { date: true } }),
-    prisma.booking.findMany({ where: { vendorId: v.id, status: 'PAID', eventDate: { gte: new Date(start.getTime() - IST_OFFSET), lt: new Date(next.getTime() - IST_OFFSET) } }, select: { eventDate: true } }),
+    prisma.booking.findMany({ where: { vendorId: v.id, status: { in: ['CONFIRMED', 'PAID'] }, eventDate: { gte: new Date(start.getTime() - IST_OFFSET), lt: new Date(next.getTime() - IST_OFFSET) } }, select: { eventDate: true } }),
   ]);
   return { month, unavailable: [...new Set([...blocked.map((b) => isoDay(b.date)), ...booked.map((b) => isoDay(istDay(b.eventDate)))])].sort() };
 }
@@ -81,7 +81,7 @@ export async function isFree(vendorId: string, when: Date) {
   const day = istDay(when);
   const [blocked, booked] = await Promise.all([
     prisma.vendorUnavailableDate.count({ where: { vendorId, date: day } }),
-    prisma.booking.count({ where: { vendorId, status: 'PAID', eventDate: { gte: new Date(day.getTime() - IST_OFFSET), lt: new Date(day.getTime() + DAY - IST_OFFSET) } } }),
+    prisma.booking.count({ where: { vendorId, status: { in: ['CONFIRMED', 'PAID'] }, eventDate: { gte: new Date(day.getTime() - IST_OFFSET), lt: new Date(day.getTime() + DAY - IST_OFFSET) } } }),
   ]);
   return blocked === 0 && booked === 0;
 }

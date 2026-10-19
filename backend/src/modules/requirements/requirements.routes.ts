@@ -29,6 +29,7 @@ requirementsRouter.get('/mine', handler(async (req, res) => { res.json(await svc
 requirementsRouter.get('/coverage', handler(async (req, res) => { const q = s.coverageSchema.parse(req.query); res.json(await svc.coverage(q.categoryId, q.pin, q.date)); }));
 
 // Vendor (declared before /:id so "leads" is not read as an id)
+requirementsRouter.get('/quote-rules', handler(async (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(await svc.quoteRules(req.user!.id)); }));
 requirementsRouter.get('/leads', handler(async (req, res) => { res.json(await svc.listLeads(req.user!.id)); }));
 requirementsRouter.get('/leads/:id', handler(async (req, res) => { res.json(await svc.getLead(req.user!.id, id(req))); }));
 requirementsRouter.get('/my-bids', handler(async (req, res) => { res.json(await svc.listMyBids(req.user!.id)); }));
